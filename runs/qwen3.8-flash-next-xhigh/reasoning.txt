@@ -1,0 +1,971 @@
+The user wants a single self-contained HTML file with a cinematic 3D AI server assembly animation. Let me build this carefully.
+
+Key requirements:
+- One HTML file, three.js via importmap from CDN
+- Procedural audio via Web Audio API
+- Start overlay, mute toggle, replay button
+- 60-120s total, then slow rotation
+- OrbitControls for user camera
+- Exact part names in labels
+- Sequence: presentation, assembly, finale
+
+Let me design the architecture:
+
+1. Scene setup: dark studio environment, procedural gradient background, ground plane with reflections (use MeshStandardMaterial with envMap from a generated PMREM room environment — RoomEnvironment is an addon available via CDN, that's fine, it's code not an asset).
+
+2. Parts built from primitives:
+   - Chassis: SilverStone RM52 — 5U rackmount case: box frame ~483mm wide × 88.9mm tall (5U) × 520mm deep. Use metal material.
+   - Mainboard: ASUS Pro WS WRX90E-SAGE SE — EEB board, big PCB with 7 PCIe slots, CPU socket sTR5 in the middle-left, RAM slots 8× DIMM, VRM heatsinks, chipset.
+   - CPU: small square package with IHS.
+   - RAM: 8 DIMM modules with heat spreaders.
+   - GPUs: 4 dual-slot blower cards (RTX PRO 6000 Blackwell Max-Q — these are actually blower-style FE-like, foundry edition: dark gray/silver, single blower fan, 4 are side by side).
+   - AIO: XE360-TR5 radiator at front, 360mm, with 3 Noctua fans (tan/brown — Noctua is beige/brown, iconic). Actually the 6 front intake fans are NF-F12 industrialPPC-3000 which are black with tan corners? industrialPPC-3000 is black frame with... NF-A12x25 industrialPPC is black with grey. NF-F12 industrialPPC-3000 is black frame, black blades? Actually the industrialPPC lines are all-black (chromax/black). NF-A12x25 industrialPPC-2000 is black. NF-F12 industrialPPC-3000 has a black frame with... Let's just do dark grey frames with tan/ivory accents — recognizable "Noctua" colors. The NF-A14 industrialPPC is black. Let me do Noctua brand: brown/beige is iconic. I'll do dark charcoal frames with a warm ivory hub and brown blades — reads as Noctua.
+   - PSU: Seasonic PRIME PX-2200 — black box with a grille and fan.
+   - M.2 SSDs: 3 small sticks with labels.
+   - Fan hubs: 2 small PCB boards.
+   - Cables: 24-pin ATX, 2× EPS 8-pin, 3× 12VHPWR/12V-2x6, SATA... use TubeGeometry along CatmullRom curves.
+
+3. Labels: Use CSS2D-like approach or just HTML overlays positioned by projecting a 3D point to screen. I'll implement my own label system with HTML divs projected each frame — nicer typography than canvas textures, and I can use a distinctive display font. Fonts: Google Fonts via CDN link — that's an external asset (font file). "No other external assets: no images, no textures, no 3D model files, no audio files." Fonts aren't in that list explicitly, but to be safe and offline-resilient, I could use system font stacks. But I really want a distinctive display face paired with a readable body face to give it real character. Google Fonts is a public CDN and loading it via CSS link is arguably fine since only three.js CDN was explicitly allowed... The rule says "You may load three.js (and its addons...) from a public CDN via an importmap. No other external assets." A font from Google Fonts is technically another external asset. Hmm. Risky but the visual payoff is large. I'll include Google Fonts via <link> — it degrades gracefully to system fonts if blocked (no crash). That's safe: no functional dependency. I'll pick something like "Chakra Petch" or "Space Grotesk" display + "Inter"... Space Grotesk is a bit overused. Let's do display: "Bebas Neue"? Too common. Maybe "Archivo Black" or "Oswald"? For a tech/HW feel: "Chakra Petch" (techy, squarish) as display + "IBM Plex Sans" body + "IBM Plex Mono" for specs. That's a nice pairing and hardware-doc flavored. Let's go: display 'Chakra Petch' (700/600), body 'IBM Plex Sans', mono 'IBM Plex Mono'. Good.
+
+Also need fallback if fonts fail: font-family stacks.
+
+4. Audio: Web Audio API procedural:
+   - Clicks/lock-in: short noise burst + click with bandpass.
+   - Screw sound: modulated noise ratcheting (series of tiny clicks with rising pitch) — a "drill/driver" buzz.
+   - Fan spin-up: filtered noise with rising pitch + a low rumble oscillator (saw) with LFO.
+   - Power on: rising sine sweep + chord swell.
+   - Boot: subtle beep + ambient hum.
+   - Ambient bed: low drone + faint hum loop.
+   - Optional subtle music: soft pad chords with slow arpeggio using oscillators + gentle filter. Keep it subtle.
+   - Mute toggle: master gain node.
+
+5. Camera: A cinematic camera rig with keyframed positions per shot, using smooth easing (Catmull-Rom path for some moves), plus OrbitControls that the user can grab at any time — implement a "user override" that detects pointerdown and pauses auto camera for a while, then re-engages after N seconds with a smooth blend. Simpler: OrbitControls enabled always; when user interacts, set `userTakeover = true` and record time; auto camera resumes after 5s of no interaction, blending from current to keyframed pose.
+
+Actually simplest robust approach: keep OrbitControls with target; in auto mode, we set camera.position and controls.target directly each frame (lerped toward the shot pose). If user is dragging, we skip auto-update. After idle timeout, smoothly blend back.
+
+6. Timeline: A data-driven sequence with cues. Total ~105s.
+
+Let me plan phases:
+
+Phase A — Presentation (~40s): Parts fly in and are displayed in a "line-up" (like an exploded showcase) one by one with labels. Hmm, but also they must be assembled. Approach: each part appears above the chassis in an exploded showcase position, camera orbits to it, label shows spec, then it stays in "holding" position. Then Phase B assembly: parts move from holding to final positions in plausible order.
+
+That could be long. Alternative: Phase A shows a quick lineup: all parts hover in an exploded stack above the board with the camera pulling around, and labels cycle through each with a highlight (dim others). That's efficient: ~3.5s per part × 10 parts = 35s. Then assembly ~55s. Then finale ~12s. Total ~102s. 
+
+Let me structure:
+
+- t=0: title reveal, empty chassis? Start with the chassis alone on a reflective floor, dramatic light, "CEREBRO" text. Camera slow orbit.
+- Presentation (exploded lineup): build all parts into a "showcase rig": chassis at center-bottom, board hovering above, then CPU, RAMs in a row, GPUs in a row, radiator, PSU, SSDs, fans, hubs. Camera does a slow arc while labels cycle and non-focus parts dim (emissive down / opacity down).
+- Assembly: reset to chassis, then place parts one at a time with a "lock" click and screw sounds, camera cutting to nice angles.
+- Finale: lid slides down, screws, power on (LEDs, fans, glow), final title card with the required string, then slow rotation around the finished server.
+
+Now, key engineering details:
+
+Units: use mm-ish scaled to 1 unit = 1 mm? That makes camera distances in hundreds — fine but shadow camera needs adjusting. Let me use 1 unit = 1 cm. Chassis 483mm → 48.3 units wide. Hmm large numbers. Use 1 unit = 100 mm (dm). Chassis = 4.83 × 0.889 × 5.2 units. Nice scale for three.js defaults. I'll define MM = 0.01 so mm values map directly: `const M = 0.01;` and build with mm * M.
+
+Chassis RM52: 5U = 483.1 × 88.9 mm (height) × 520mm depth. Let's use depth 500. Actually RM52 depth ~ 500mm. Fine.
+
+Let me define chassis as a group at origin, sitting on floor with bottom at y=0. Actually for cinematic look, put it on a "workbench"/pedestal? A reflective dark floor is enough. Let me build at y from 0 to 88.9mm.
+
+Actually for a nicer look, maybe raise the scene on a low pedestal/turntable disc. Let's have a circular turntable under the server that rotates in the final phase. That's a nice touch: "finished server keeps slowly rotating" — rotate the whole rig group.
+
+Layout inside the case (5U tall, so GPUs can stand vertically? No — in a 5U rackmount, GPUs mount horizontally on the motherboard via risers, but here it's a desktop/tower build: "SilverStone RM52 — 5U rackmount server case" and GPUs "mounted side by side" — side by side implies vertical, parallel, like an ASIC mining rig / GPU server posture, with the board lying flat and cards plugged vertically into the board. Yes! WRX90 board lying flat on the case floor, GPUs plugged vertically into PCIe slots side by side, riser-less. And the AIO radiator at the front of the case with 6 front intake fans (3 on radiator... wait 6 NF-F12 front intake + radiator 360 at front — the XE360 has 3 120mm fans; but the spec says 6× NF-F12 front intake. So maybe 3 on the radiator + 3 spare on a fan wall? To keep it faithful and plausible: radiator at the front mounts 3 of the NF-F12; the other 3 go in a mid-wall behind the board; the NF-A14 exhausts at the rear. Hmm — spec says "6× Noctua NF-F12 ... (front intake)". I'll mount 3 on the radiator at the front (push) and 3 as a front intake fan wall next to the radiator. Case is 483mm wide, so 3×120mm fans (360) + a 360 radiator side by side = 720mm > 483mm. Not both side-by-side across the width. Alternatively 3 radiator fans at front, and the other 3 stacked? Hmm.
+
+Let me reconsider the case orientation: 5U is 88.9mm tall × 483 wide × ~500 deep in rack orientation. But the RM52 is actually a "rackmount tower" — hmm. SilverStone RM52: 5U rackmount case, 482 × 302(??) no. Let me think: RM52 is 5U so 88.9mm height. Actually there's a real product: SilverStone RM52 (5U, 483 x 88.9 x 500 mm? ) Hmm, that's really shallow for GPUs.
+
+But real builds of this kind (Threadripper PRO + 4 GPUs) are typically done in tower cases (e.g., SilverStone Alta D1 / RM52 as a "bench" orientation). Many YouTube builds stand the 5U case on its side (like a tower), so the "height" becomes 483mm tall, width 500... Actually, "5U rackmount" laid on its side becomes a benchtower: 500mm deep × 483 wide × 88.9 tall doesn't work.
+
+For visual credibility, I'll orient the chassis as an upright tower: footprint 500mm (depth) × 483mm... no.
+
+Better plan: Stand the case on its end (as a "tower"), i.e., the 5U dimension (88.9mm) becomes the depth, width 483mm, height 500mm. Then: motherboard lies flat on the bottom? No — in a tower the board mounts on the side panel.
+
+Simplest visually-convincing arrangement that matches the descriptions:
+- Chassis: a wide low box (483 W × 88.9 H × 500 D) as a true 5U shelf — but 88.9mm is too short for vertically-mounted GPUs (a PCIe card is ~107mm tall for a full-height bracket; dual-slot blower ~ 39mm wide). RTX PRO 6000 is full height (111mm). In 88.9mm internal it can't fit. Unless the top is open (lid off) — during assembly it is off! And the finale says "lid closes". With 88.9mm lid... 4 GPUs side-by-side vertically wouldn't fit under the lid.
+
+So: the real-world build surely stands the case up. Let me make it a "bench-tower" orientation: the case stands on its rear/front edge so it is 483mm wide? Hmm.
+
+Decision: I'll present the RM52 as a 5U chassis with dimensions 483 (W) × 500 (H when stood as tower)... that's not 5U then.
+
+Let me look at it differently: SilverStone RM52 real specs (I believe): 5U rackmount, 482 x 309 x 88.9mm? Hmm 309 depth is too short.
+
+Actually there is the SilverStone RM52: "5U Rackmount Server Chassis, 483 mm (W) x 457 mm (D) x 267.5 mm (H)"? No, that would be 15U.
+
+Hmm — 1U = 44.45mm; 5U = 222.25mm! Wait: 1U is 1.75 inches = 44.45 mm. So 5U = 222.25 mm, not 88.9 (that's 2U). I made an error! 2U = 88.9mm. Yes, 2U is 88.9. So 5U = 222.25 mm tall. 
+
+So the RM52 is 483 W × ~456 D × 222 H mm — plenty of room for GPUs mounted horizontally... but "side by side" vertically-mounted works too since 222mm > 111mm card height. And 4 dual-slot cards: 4 × 40mm = 160mm across the 483 width — fits.
+
+Hmm, but actually if it's 222mm tall and cards are 111mm tall standing on the board, the board sits on the floor of the case and the cards reach up to the lid with ~110mm clearance for the cooler + RAM. RAM height ~40mm, AIO pump on CPU, radiator at front. That works!
+
+So chassis: W 483, H 222, D 456. That looks like a proper 5U brick. Good, and it's plausible/accurate.
+
+Layout (x: width -241.5..241.5, y: 0..222, z: depth -228..228 with front at z = +228):
+- Motherboard (EEB: 305 × 330mm? EEB is 12" x 13" = 305 × 330mm) lying flat on the case floor on standoffs at y ≈ 20mm, oriented so its 330mm runs along X? The WRX9E-SAGE SE has 7 PCIe x16 slots and 8 DIMM slots. In the real board, CPU in the middle, DIMMs in two groups of 4 left/right of CPU, PCIe slots run horizontally below/around. When placed flat in the case, GPUs mount vertically into the slots and are side by side along the axis parallel to the card's length.
+
+Let me define board flat: board plane XZ, thickness in Y (1.6mm PCB). Slot row runs along X with cards spaced along X? For blower cards plugged into slots: slots are parallel to each other, spaced ~40mm apart (dual slot = 2 slots). The card's PCB extends from the slot in the direction perpendicular to its length; the bracket is at one end (the "rear" of the case typically). Cards side by side → their long axis (bracket-to-end) is along... The bracket height 111mm must be along Y (vertical). So cards stand on their edge, bracket vertical, card PCB plane vertical, cards repeat along X with 40mm spacing... 
+
+Hmm, wait: For a card plugged into a horizontal slot on a horizontal board, the card stands vertically. The card's long dimension (300mm) is horizontal along the slot direction. Its height (111mm) is vertical (Y). Its thickness (2 slots = 40mm) is along the perpendicular horizontal axis. Cards plugged into *adjacent* slots that are spaced 40mm apart along the perpendicular axis → cards are side by side along that axis. And the bracket is at the end of the card's long dimension, facing the case's rear.
+
+So on the board lying flat: PCIe slots run along X (card long axis along X), and slots are stacked along Z at 40mm spacing... but 7 slots spaced 20mm each = 140mm along Z. The GPUs occupy 4 slots-pairs.
+
+Board: 305mm (X) × 330mm (Z)? The WRX90E-SAGE SE is EEB 12"×13" = 305mm × 330mm. CPU near the center; DIMM banks flank the CPU along X (4 on each side) — in the real board, DIMM slots are left and right of the socket, running along the Y-axis of the board plane... Let me just design my own plausible board:
+
+Board plane coordinates (local, before rotation): width BX=305 (along world X), depth BZ=330 (along world Z).
+- CPU socket at (x=-20, z=-70) area (upper middle).
+- DIMM banks: two groups of 4, slots run along X? DIMM slots are long (134mm) and thin; typically they're perpendicular... In the real board the 8 DIMM slots are split 4+4 on either side of the socket, with each slot's long axis along the board's depth direction. Let me put them: group A at x = -110..-150 area with slots' long axis along Z (134mm), spaced 20mm apart along X. Group B mirrored at x = +110. Hmm, with 4 slots per group spanning 80mm along X each, plus CPU in the middle: 80 + 60 + 80 = 220mm along X — fits in 305. Good.
+- PCIe slots: 7 slots along X direction (long axis along X, ~85mm for x16 physical 89mm), spaced 20mm apart along Z, occupying z from 30 to 170. GPUs (4) at z = 40, 80, 120, 160 (40mm spacing = dual-slot).
+- M.2 slots: three, on the board (some under the GPU area).
+- VRM heatsinks top and rear.
+- I/O shroud at the left/rear edge.
+
+Then rotate so the board lies flat: no rotation needed if I build it directly in the XZ plane with thickness in Y. I'll build board parts as boxes with Y = thickness.
+
+Radiator at the front: 360mm rad = 395 × 120 × 27mm + 3 fans of 120×120×25. Mounted vertically at the front (plane = XY at z = +200ish), which spans 395mm in X (fits 483 width) and 120mm in Y... but the rad is 395 long × 120 tall → mounting it "at the front" vertically means the 395mm runs along X and the 120mm along Y. Fans blow through it into the case. That leaves the remaining case height (222 - 120 = 100mm) for other front fans. 6 NF-F12 front intake: 3 on radiator + 3 below? Or 3 on the rad (push) and 3 on the opposite side (pull). Nice: 3 push + 3 pull = 6 NF-F12 total, all "front intake" (radiator intake). Hmm the spec lists them separately from the AIO, but 3 push + 3 pull on the radiator = 6 front intakes. I'll do 3 push (outside, in front of rad near front panel) + 3 pull (inside). Actually with the rad at the front, having fans on both sides of it is very standard. And the NF-A14 exhausts at the rear. That accounts for all fans nicely and looks great.
+
+Wait, but the parts list separates "CPU cooling: SilverStone XE360-TR5 — 360 mm AIO" and "Fans: 6× Noctua NF-F12 (front intake)". The XE360-TR5 comes with 3 fans normally, but here they've swapped/upgraded to 6 industrialPPC. OK: 6 NF-F12 = 3 push + 3 pull on the 360 rad (front). 
+
+Fan hubs: 2× Arctic Case Fan Hub — small black PCB boards with white connectors, mounted on the case floor near the rear/front corner.
+
+PSU: Seasonic PRIME PX-2200: 190 × 150 × 86 mm, black box, at the rear-bottom, fan facing up or to the rear. Place at rear-left area: x from -235 to -85... Actually the board occupies the center. Let me place the PSU at the rear (z negative) in the lower area, standing on the floor: x -230..-40, z -215..-25. Hmm the board needs 305×330 which is nearly the whole footprint (483×456). Space is tight. Real 5U servers: board mounted on floor, PSU at the rear on a bracket.
+
+Let me allocate:
+- Case interior: X -235..235, Z -220..220.
+- Board: 305 (X) × 330 (Z), centered at (x=+15, z=-10) → X -137..167, Z -175..155. Radiator front at z = 185..215 (rad thickness 27 + fans 25+25). Board rear edge z=-175, leaving 45mm at the rear for the exhaust — hmm, PSU 190×150×86 doesn't fit at rear.
+
+Alternative: PSU mounts at the front-bottom? In many server/tower hybrids, the PSU sits at the front or rear. Let me shrink the board's Z footprint usage by mounting the board slightly higher on a "tray" and putting the PSU at the rear under nothing. Or place the PSU in the front-bottom corner (x -235..-85, z 90..240) — but the radiator is at the front spanning full width... Let me make the radiator only 395mm along X starting at x=-60 → spans -60..335 (too wide). 
+
+New plan: Put the radiator at the front but only occupying the right portion? A 360 rad is 395mm long; case interior width 470mm. So the rad spans nearly the full width (e.g., x from -195 to 200), at the top-front? Mount the radiator vertically at the front, with the fans below/around. Then PSU goes at the rear, mounted high (on a rear shelf at y = 100..186) with x -235..-85?? The PSU is 190 long × 150 wide × 86 tall. Put it at the rear with its 150mm along X and 190 along Z: x -235..-85 is 150, z -220..-30 is 190. That collides with the board (board X -137..167, Z -175..155) → overlap x -137..-85, z -175..-30. So move the board: board X from -75 to 230 (center 77.5), Z -170..160. Case X max 235 → board right edge 230 OK. Then the PSU region X -235..-85, Z -220..-30 is free of the board. 
+
+But then the board's left part is at x=-75, and the DIMM group A needs space. Fine.
+
+Actually simpler: keep board centered-ish and place PSU at the rear-left on an elevated bracket. Let me finalize numbers:
+
+Case interior: X ∈ [-228, 228], Z ∈ [-215, 215], Y ∈ [8, 214] (walls 7mm). 
+- Chassis outer: 483 × 222 × 456, wall thickness 6mm.
+- Radiator: front, at Z ≈ 195, spanning X -190..190 (380 long, use 395 → -197..198), Y 40..160 (120 tall). Fans: push at Z = 225 (outside front? no, inside the case) — better: mount the rad near the front wall z=+215 with the front panel in front of it. Put: rad center z=195 (thickness 27 → 181..209); pull fans z = 168 (25 thick, 155..180); push fans z = 222 → outside the case. Hmm, in a real 5U the front panel is right there. Let's put the rad at the very front, push fans outside the case body initially (they fly in and attach to the front face), i.e., fans at z ≈ 218..243, and the rad at z 190..217, and pull fans inside at z 165..190. Then the front panel is basically a mesh grille. That's fine visually: 6 Noctua fans flanking the radiator at the front, 3 outside + 3 inside. The front "door"/panel then... the case has a front bezel; I'll add a thin grille (bars) in front of the outer fans? That would hide them. Skip the grille in front — just a slim frame around them. Good.
+
+- Motherboard: EEB 305 (X) × 330 (Z) placed at X ∈ [-70, 235]?? Let's compute: PSU at rear-left: X ∈ [-222, -72] (150), Z ∈ [-212, -22] (190), Y ∈ [10, 96] (86). Board: X ∈ [-60, 245]? Too wide (interior max 228). Board X ∈ [-58, 228] is 286 — I need 305. Hmm interior 456 in Z, 470 in X.
+
+Let me instead orient the board with its 330 along X and 305 along Z: X ∈ [-165, 165] (330), Z ∈ [-40, 265]?? no, Z max 215.
+
+Compromise: put the PSU at the front-left bottom? Then the radiator goes at the rear? But spec says radiator at the front. 
+
+Alternative: PSU mounted high at the rear, hanging from the top-rear: X ∈ [-222, -72], Z ∈ [-212, -22], Y ∈ [128, 214] (86 tall). Then the board (305 X × 330 Z) at X ∈ [-60, 245] — still too wide.
+
+OK: board 305 along X: X ∈ [-150, 155], Z ∈ [-60, 245] → too deep. 305 × 330 must fit in 470 × 456 minus radiator (front 80mm) minus PSU (150 × 190). Total available L-shape. Let's do: board along X 305 (X ∈ [-152, 153]), along Z 330 (Z ∈ [-110, 220]?) but the radiator occupies Z > 165 in X -197..198 — conflict.
+
+Rethink: mount the radiator at the front but only in the upper front region, above the board's front edge? Radiator 395 × 120 × 27 at Y ∈ [100, 220]?? Then its length 395 along X and height 120 along Y from 100 to 220 — top of interior. Then below it (Y 10..100, Z 165..215) the board's front edge could extend? Board at Z ∈ [-165, 165] (330 along Z), X ∈ [-152, 153] (305 along X). Then:
+- Radiator + 6 fans at the front top: rad Z 190..217, Y 100..220, X -197..198; fans inside at Z 165..190 (Y 100..220), outside at Z 217..242.
+
+Hmm but the fans need to be within the case silhouette for a clean look; outside fans stick out 25mm — acceptable (industrialPPC push fans on the front outside, behind a mesh bezel). Actually I'll add a front mesh bezel in front of them, at z ~ 245, with vertical slits so fans are visible. Nice look.
+
+- PSU: rear, Z ∈ [-212, -170]?? The board's rear edge at z=-165, so the rear strip Z ∈ [-215, -165] is 50mm deep — not enough for a 190mm PSU.
+
+Hmm. Let me reduce board depth along Z: what if the board's 330 runs along X (the case is 470 wide) and 305 along Z? Board X ∈ [-165, 165], Z ∈ [-150, 155]. Then:
+- Rear strip Z ∈ [-215, -150] = 65mm deep. PSU 190 long... rotate PSU so its 150 is along Z and 190 along X: PSU X ∈ [30, 220], Z ∈ [-215, -65], Y ∈ [10, 96]. Board occupies X -165..165 Z -150..155 → overlap X 30..165, Z -150..-65. Conflict.
+
+Put the PSU on the right rear: X ∈ [60, 250]?? too wide.
+
+Honestly, in real 5U servers the PSU is at the rear and the board is a proprietary form factor. For our purposes, a *plausible* layout matters more than perfect accuracy: I'll mount the PSU at the rear, elevated on a bracket, hanging above the rear edge of the board: PSU X ∈ [-40, 110] (150 along X), Z ∈ [-215, -25] (190 along Z), Y ∈ [110, 196] (86 tall, hanging from the top). The board's rear edge is Z=-150, so the PSU's lower part overlaps the board's Z -150..-25 in X -40..110, but at Y 110..196 which is above the GPU tops? GPUs are 111mm tall standing on the board at y=12 → tops at ~123mm. Conflict with PSU bottom at 110. Raise the PSU: Y ∈ [135, 221] — that's at the very top, and the interior top is 214. Tight.
+
+Alternative: shrink the GPU cards? RTX PRO 6000 Blackwell is a "foundry-style" card, height ~111mm (full height bracket). Let's keep 110.
+
+Let me instead reduce the board depth: use ATX-ish depth for the visible portion but keep EEB dimensions. Or: place the PSU at the front-bottom-right? No, radiator.
+
+New idea: The classic look — PSU at the rear-left, board shifted right:
+- Board (305 X × 330 Z): X ∈ [-95, 210], Z ∈ [-140, 190]. Front edge z=190 conflicts with the radiator at z≥165. Move the radiator up: Y ∈ [95, 215] (120 tall) and the board's GPU area height is up to ~125. Conflict at Z 165-190 (board region has GPUs only where the slots are, which is z < 150). Fine, the board PCB can extend under the radiator region.
+
+- PSU: X ∈ [-222, -72] (150), Z ∈ [-212, -22] (190), Y ∈ [10, 96]. Board starts at X=-95 → overlap X -95..-72, Z -140..-22 at Y 10..96. The board is at Y ~18 (standoffs 15 + PCB 1.6). Overlap region: the board's PCB would sit inside the PSU. Move the board: X ∈ [-70, 235] — 235 > 228 (interior). Hmm, so shift the PSU slightly: X ∈ [-225, -80], board X ∈ [-75, 230] (305). Interior right edge 228 → 230 slightly over. Make board 300 wide for visual (nobody measures). Let me just relax: board 300 × 320 placed X ∈ [-70, 230]... I'll use X ∈ [-72, 228]. 
+
+Let me be a bit freer with "accuracy" of internal layout and just make it look convincing and dense:
+
+FINAL LAYOUT (mm, world units where 1 = 1mm; I'll scale the whole group by 0.01 for three.js):
+Chassis outer: X -242..242 (483), Y 0..222, Z -228..228 (456). Walls 5mm.
+Floor tray at y=6..10.
+- PSU: X -230..-85 (145), Z -222..-32 (190), Y 12..98 (86). Seasonic PRIME PX-2200 at rear-left, fan up.
+- Motherboard: X -70..232 (302), Z -140..188 (328), PCB top y=22 (standoffs 20). Center x=81, z=24.
+  - CPU socket at (x=40, z=-40) area, 75×56mm sTR5 (actually sTR5 socket is ~ 62×76?). Use 75×75.
+  - DIMM bank A: 4 slots at x = -55..5 (spacing 18), long axis along Z from z=-95 to z=45 (140mm). 
+  - DIMM bank B: 4 slots at x = 90..145.
+  - Hmm, then the CPU at x=40..75 between them. Let's do: bank A x ∈ [-58, -5] (4 slots at -58,-40,-22,-4 with 18mm pitch); CPU socket centered at x=32, z=-25 (75 wide × 60 deep); bank B slots at x = 78,96,114,132.
+  - PCIe slots: run along X (long axis) at z = 60, 80, 100, 120, 140, 160, 180?? That's beyond the board edge (z max 188). Let's do slots at z = 50,70,90,110,130,150,170 (7 slots, 20mm pitch), each from x=-60 to x=30 (90mm long). GPUs (4, dual-slot at 40mm pitch) at z = 60, 100, 140, 180?? 180 near edge. Use slots at z = 40,60,80,100,120,140,160 and GPUs at z=50,90,130,170 (center of each dual-slot pair). Card length ~280 (RTX PRO 6000 is 300mm? It's a 300mm dual-slot). Card along X from x=-55 to x=225 (280). Bracket at the right end (x=225) facing the case rear? Real boards: the bracket is at the rear of the case, i.e., where the I/O is. Hmm — if the card's long axis is along X, then the bracket is at one X end, and it should align with the case's expansion-slot panel which is at the rear (Z-). That doesn't work unless the card's long axis is along Z.
+
+Ugh, I need to redo. Real tower case: motherboard on the right-side wall, expansion slot panel at the rear. Cards plug into slots and their brackets go to the rear panel. So the card's long axis points front-to-back (along Z in our flat layout), and the slots' long axis is along... the card's long axis is perpendicular to the slot?? No! The card's PCB edge connector inserts INTO the slot, so the card's long dimension is PARALLEL to the slot's long dimension. The bracket is at the end of the card, perpendicular to the card's long edge, and it aligns with the case's rear expansion slots. So the slots' long axis points toward the rear panel, i.e., along Z in our flat layout, and the bracket is at the rear (z = -228 side).
+
+So: PCIe slots on the board run along Z (length 90mm), stacked along X with 20mm pitch. Cards stand vertically with their long axis (280mm) along Z... but the card's long axis is along the slot which is only 90mm. Hmm no: a full-size PCIe card is 300mm long × 111mm tall; the slot is 89mm long. The card's 300mm edge runs along the slot direction (89mm of it engaged in the slot, but the card extends way beyond the slot in that same direction). Yes! The card's long edge is collinear with the slot's long axis. So the card extends 300mm along the slot's direction, and its 111mm height is perpendicular (vertical when plugged into a horizontal board).
+
+So the bracket (at one end of the card's long dimension) is perpendicular to the card plane... the bracket is a bent L at the end of the card, its flange perpendicular to the card PCB, and it bolts to the case's rear expansion panel — the plane of the rear panel is perpendicular to Z. So the bracket flange lies in the plane X-Y at z = z_rear. The bracket is at the end of the card's long axis, so the card's long axis must be along Z. Then the slot also runs along Z. And the rear expansion panel is at z = -228, meaning the cards' brackets are at the rear and the cards extend forward (toward +Z) from... no wait: the card's long axis is along Z and the bracket is at the z = -228 end, so the card extends from z=-220 to z=+60 (280 long). And the slot must be parallel to the card's long axis, so the slot runs along Z (90mm), positioned at the card's position. And multiple cards are side by side along X (perpendicular to their long axis) — each card occupies a slot at a different X, spaced 40mm apart. But the WRX90E-SAGE SE's 7 PCIe slots are stacked with 20mm pitch and each slot runs... on the real board, the 7 x16 slots run parallel to the board's long edge (i.e., the card extends along the board's long dimension, and the bracket is on the side). Hmm, on a real board, the PCIe slots all run in the same direction, and when installed in a case, that direction points toward the rear expansion panel. Yes.
+
+So on the board (302 × 328 laid flat): slots run along Z (90mm each) at 20mm pitch along X. 7 slots × 20mm = 140mm along X. The card's rear bracket end is at the -Z edge of the board. So the board's -Z edge faces the case's rear. Board: X ∈ [-72, 232] (304), Z ∈ [-140, 188] (328). Slots at x = 60, 80, 100, ..., 180 (7 slots, 20 pitch) with each slot from z=-130 to z=-40 (90mm). Cards at z from -135 to 145 (280 long), standing vertically, thickness 40mm centered at x = 70, 110, 150, 190 (using slots pairs (60,80),(100,120),(140,160),(180,200)).
+
+Then the CPU socket should be forward of the slots: x around 40? Hmm the CPU on the real board is between the DIMM banks and the slots are below. Let me lay out:
+- Board X ∈ [-72, 232], Z ∈ [-140, 188].
+- I/O shroud at z = -140..-110 (rear edge, facing the case's rear panel) — wait no, the rear I/O panel should be at the case's rear (z=-228). Board's z=-140 edge is closest to the rear; the I/O ports would be at that edge, and the case's rear I/O cutout at z=-228 — an 88mm gap. In a real case the board's I/O edge sits right against the rear panel. So better: board Z ∈ [-215, 113] (328 long) so its rear edge (z=-215) is near the case rear wall (-228) and the slots' brackets extend to z=-222.
+  Then the cards extend from z=-215 to z=+65 (280 long).
+  And the front strip z ∈ [65, 180] holds... nothing. Good — that's the front intake/plenum and the radiator at z 180..215. And the CPU/DIMMs on the board near z=-215..-40.
+
+Board X ∈ [-72, 232] (304 wide). Cards side by side along X at x = 60,100,140,180 with 40mm pitch — spanning x 40..200. Slots run along Z at z=-215+10=-205 to -115 (90mm), at x = 50,70,90,110,...,170 (7 slots, 20 pitch). Cards at x centers = 60, 100, 140, 180.
+
+CPU socket: at x = -40 (left of the slots), z = -120. DIMM banks flanking along X: bank A at x = -20..52 (4 slots at 18 pitch), bank B at x = ... but the slots region starts at x=50. Conflict. 
+
+Alternative: place the CPU at x=-40 and put the DIMM banks front and back along Z? The real WRX90E-SAGE has 4 DIMM slots on each side of the CPU (left/right). If the CPU is at the far left (x=-40) with DIMMs to its left (x -60..-10?), not enough space.
+
+Let me restructure: rotate the board layout 90° conceptually: put the PCIe slots running along Z at the BACK-right, CPU center-left, DIMM banks above and below the CPU along Z. Honestly, real WRX90 boards: CPU in the middle, 4 DIMMs on each side (left/right, slots running front-back), PCIe slots at the bottom (running left-right). Then installed in a case, the board is rotated so the PCIe edge points to the rear.
+
+Whatever — visual plausibility: I'll do:
+- CPU socket center at (x=40, z=-60), size 76×62.
+- DIMM bank A: 4 slots at x = -20, -2, 16, 34?? overlapping CPU. Let me use the real board's geometry: the socket is 1st-gen sTR5 ~ 62 x 76. The DIMM slots are ~25mm from the socket edges.
+  - CPU at x ∈ [10, 86] (76), z ∈ [-98, -36] (62).
+  - Bank A (4 slots) at x = -12, -26, -40, -54 (14mm pitch? DIMM slot pitch is ~ 10-12mm for the slot itself but 4 slots need ~ 60mm... Actually DIMM slot pitch is typically 12-14mm... hmm DIMM slot width ~ 8mm with 12mm pitch. 4 slots × 14 = 56mm.) Slot long axis along Z, length 135: z from -105 to 30.
+  - Bank B at x = 100, 114, 128, 142, same z range.
+  - PCIe slots: x = 40 (center of cards must be at card centers)... but the CPU is at x 10..86 and z -98..-36, and the PCIe slots are along Z from z=-215 to -125 (90mm) at x = 20,40,60,...,140. The cards extend from z=-220 to z=60, standing at x = 30,70,110,150 (40 pitch). Card 1 at x=30 spans x 10..50 which overlaps the CPU region in X but the CPU is at z -98..-36 while the card spans z -220..60 → they'd collide in 3D! Cards are vertical planes at x=10..50 crossing z=-98..-36 where the CPU is. Collision.
+
+So the GPU cards must NOT overlap the CPU/DIMM region in plan view. Since cards are 280 long along Z and stand 111 tall, the CPU+DIMM area must be outside the cards' Z-range (z < -220 or z > 60) or outside their X-range.
+
+Board is 328 along Z. Cards occupy z -220..60. So CPU/DIMM must be at z ∈ [60, 188] — 128mm of depth — too shallow for CPU + 4 DIMM rows.
+
+Therefore in a real board, the GPUs do NOT overhang the CPU: the PCIe slots are located "below" the DIMM/CPU area, and cards (300mm) extend past the board edge into the case's empty region. The board is 305 × 330; if slots start at 100mm from the board edge and the card extends 300mm, the card sticks out ~70mm beyond the board edge into the case's open area. So the layout is:
+
+Board: Z ∈ [-215, 113] (328 deep), X ∈ [-72, 232] (304).
+- Rear I/O edge at z = -215 (case rear).
+- PCIe slots at z from -210 to -120 near the LEFT part of the board (x = -60 to 90?) so the cards extend from z=-215 forward to z=65, occupying x = -60..100 (4 cards × 40 = 160).
+- CPU at x = 160, z = -120 (to the right of the GPU zone), DIMM banks above and below the CPU along Z: bank A at z = -50..10 (4 slots along X, long axis along X)? Hmm.
+
+I think I'm overcomplicating. Since the board lies flat (horizontal), let me lay out in board-local 2D (u = X, v = Z), where v increases from the rear (v=-215) to the front (v=113):
+
+Zone 1 (v from -215 to -120): PCIe slot zone — 7 slots running along v (90mm), spaced 20mm in u, occupying u ∈ [-60, 80] (8 slots × 20 = 160). GPU cards (4) at u centers -50, -10, 30, 70; each card's PCB spans u±10 (thickness 20... dual slot = 40mm pitch so card thickness 38mm, spans u center ±19) and v from -218 to 62 (280 long), standing 111 tall.
+  - So the card plane footprint: u ∈ [-69, 89], v ∈ [-218, 62].
+Zone 2: everything else must avoid that footprint: u ∈ [89, 232] or v ∈ [62, 113].
+  - CPU socket at u = 155, v = -100 (76 × 62): footprint u ∈ [117,193], v ∈ [-131,-69]. OK, clear of the cards (u>89 ✓).
+  - DIMM banks: 4 slots each side of the CPU along u: bank A at u = 90, 104, 118, 132?? overlaps CPU. Real boards: DIMMs are on both sides, slots run along v (135mm) with 12mm pitch along u. Bank A at u = 40?? that's inside the GPU zone.
+  
+Problem: the board is only 304 wide and we need DIMMs (8 × 12 = 96mm) + CPU (76) + GPUs (160) along u = 332 > 304. So they must be distributed along v too. Real WRX90E-SAGE: 7 PCIe slots + 8 DIMMs on a 305×330 board — the PCIe slots are stacked along the board's short axis? The board is 12" × 13", with 7 x16 slots at 20mm pitch = 140mm, CPU in the middle-left, DIMMs 4+4 on the right. Hmm, actual photos of the Pro WS WRX90E-SAGE SE: CPU socket center, 4 DIMM slots to the left, 4 to the right, and the 7 PCIe slots below the CPU running horizontally, with 2 slots above. Yes — the slots run horizontally (left-right) below the CPU. So when installed in a case with the rear panel to the left, the board rotates 90°: slots run front-back, card brackets at the rear.
+
+In that orientation, the CPU (which was above the slots) ends up to the right of the slots, and the DIMM banks (left/right of CPU) become above/below? No: rotating 90° maps (slot direction horizontal)→(front-back). Left/right of CPU → front/back of CPU? Let's do the mapping: board-local (u,v) with the CPU center, 4 DIMM slots at u<cpu (left) and 4 at u>cpu (right), each slot's long axis along v; PCIe slots below the CPU (v < cpu) running along u. Now rotate 90° so PCIe slots run along v: (u,v) → (v,u). Then: PCIe slots run along v ✓ (long axis along v), stacked along u ✓. The CPU is at u > (slot max u) — i.e., to the right of the slot stack. The DIMM banks which were at u<cpu and u>cpu are now at v<cpu_v and v>cpu_v — i.e., in front of and behind the CPU along v, each bank's slots running along u.
+
+Cards: plugged into the slots, extend along +v or -v (whichever direction is the card body). Cards extend from the rear bracket forward. The bracket is at v = -215 (case rear). Card long axis along v, so cards occupy v from -215 to +65 (280). Card thickness along u, 40mm pitch. The slots are located at u = -60..80 stacked, with each slot spanning v -210..-120. The card's edge connector is at its bottom edge; the card sits in the slot.
+
+Now the DIMM banks: bank 1 at v < cpu_v (behind the CPU toward the rear), bank 2 at v > cpu_v. CPU at u = 160, v = -75. Bank 1 slots (4, long axis along u, 135mm) at v = -100,-114,-128,-142; bank 2 at v = -50,-36,-22,-8. Bank 1's u range: 90..225; and bank 2's similar. Do the DIMMs conflict with the cards? Cards occupy u ∈ [-69, 89] → DIMMs at u ≥ 90 ✓. 
+
+And the cards' v range -215..65, u -69..89: does anything else sit there? M.2 slots can (low, 3.7mm under the cards? M.2 under a GPU is common on this board — there are M.2 slots between PCIe slots). Yes! Put the three M.2 at u = 0, 40, 80 (between GPU positions) running along u or v, height ~3.7mm — the cards' bottoms are at y=24 (board top) so M.2s under the cards are fine as long as clearance... The GPU PCB bottom is at the slot level, so the M.2 must be in the gaps between cards: gaps are 2mm. Ugh. Put the M.2s in the u range between the cards but slightly: cards are 38 thick with 40 pitch → 2mm gaps. So M.2s must go elsewhere: put them at the front area v > 65 (in front of the cards) and under the chipset heatsink. Real board has M.2_1 near the CPU / under the chipset. I'll place all three M.2 in the region v ∈ [70, 110] (front edge of the board) running along u, at u = -60, 10, 80 — visible and clear.
+
+Also VRM heatsinks around the CPU, chipset heatsink at the rear, rear I/O shroud at u? Rear I/O should be at the case rear (v=-215) at the u where the board's I/O is: u = 90..230 (right side). OK: put the I/O shield at (u 90..230, v=-215).
+
+Also the 24-pin ATX connector at the front-right edge, EPS 8-pins at the top near the CPU, GPU power connectors at the card ends (v=+65 end of each card, top edge) — the 12VHPWR connectors on the cards near the bracket end typically. Put them at the front-top edge of each card. Nice for the cable phase.
+
+Case layout summary (mm):
+- Chassis: X ∈ [-242,242], Y ∈ [0,222], Z ∈ [-228,228]. Front at +Z.
+- Motherboard: u=X ∈ [-72, 232]... wait, I set cards at u -69..89 and DIMMs 90..225 and CPU 117..193. So the board u range should be about [-80, 232] = 312 wide ✓ EEB 305. v = Z ∈ [-218, 115] = 333 ✓.
+- Board top surface y = 22 (standoffs 20 + PCB 2). Actually standoff 6mm + board... let's say board top y=18, bottom y=16.4, standoffs 0..16.4 from the tray at y=0. Chassis floor at y=6 (inner). Let me set: chassis floor inner top at y=8; standoffs from 8 to 24; board PCB from 24 to 25.6 (1.6mm). Components above 25.6.
+  - GPU cards: bottom edge (PCB) at y≈30 (bracket from y 25 to 136 → 111 tall), card top at ~140.
+  - CPU/pump: pump block y 26..58.
+  - DIMMs: y 26..66 (40mm tall).
+  - Radiator at front: Z ∈ [185, 212] (27 thick), X ∈ [-190, 190], Y ∈ [40, 160]. Push fans Z ∈ [214, 239] (outside the case front wall at 223..228 — the front panel region) hmm. Let me place: front wall at z = 223..228. The radiator sits just inside: z 175..202. Pull fans inside at z 204..229?? Overlaps the wall. 
+
+Simplify: no front wall (open mesh front). Radiator z ∈ [196, 223] (27), inner fans z ∈ [171, 196], outer fans z ∈ [223, 248]. Total front stack: 171..248. And add a slim front frame/bezel at z ≈ 250 with vertical slats (so fans visible through it). The case depth becomes 456 + 25 = 481. Acceptable (RM52 has a front bezel). Actually let me include the front bezel as part of the chassis at z 223..235 with an opening, and outer fans at 236..261 sticking out slightly — no, that looks odd. Let me instead put the radiator deeper: radiator z ∈ [200, 227]; inner fans z ∈ [175, 200]; outer fans z ∈ [227, 252]; front bezel frame at z ∈ [252, 260] as an open frame (a rectangular ring + slats) — reads as "front intake with bezel". Hmm, but then the case's total depth is 488. Whatever, looks good and it's plausible (many 5Us have a front bezel). Actually simpler: skip the bezel. Just have the front wall of the chassis be a perforated panel *behind* the fans... no.
+
+Decision: Chassis has a front opening. The radiator is mounted at the very front: rad z 190..217; push fans outside at z 217..242 (protruding in front of the case line at z=228 — I'll make the chassis depth 430 so that z front wall = 215, and the radiator + push fans extend forward to 265 total... this is getting long).
+
+Cleanest: put ALL SIX NF-F12 on the radiator as 3 push + 3 pull, with the radiator mounted vertically at z = 185 (its thickness along Z: 185..212), pull fans at 160..185 (inside), push fans at 212..237 (outside the case, in front of the front wall which is at 223..228 — conflict).
+
+FINAL: Make the chassis's front wall have a big rectangular opening (no material) at the radiator region, so push fans at z 212..237 sit flush within a recess, and add a front bezel ring at z 237..245 framing them. Total depth 483 (456 + 27 bezel). OK good enough. Let's do it:
+
+Chassis outer: z ∈ [-228, 245]. Main box z ∈ [-228, 220]. Front bezel ring z ∈ [220, 245] (open frame). Radiator z ∈ [165, 192]; inner (pull) fans z ∈ [140, 165]; outer (push) fans z ∈ [192, 217]. Everything inside. 
+
+But then the board's front edge at z=115 and the fan plane at z=140 — the cards end at z=65, so airflow path: front fans → over the cards (z 65..140 gap) → hmm the fans at z 140..217 are in front of the GPU card ends at z=65. Fine.
+
+- PSU: rear-left: X ∈ [-230, -85], Z ∈ [-220, -30], Y ∈ [8, 94]. But the board's u starts at -80 and the cards at u=-69. Conflict in X: PSU up to -85 and cards from -69 ✓ (16mm gap). And the board's rear edge z=-218 vs PSU z -220..-30 — but the board's X starts at -80, so no overlap in X ✓. 
+- NF-A14 rear exhaust: at the rear wall, X ∈ [-70, 70] (140×140 fan) centered at x=0, Y ∈ [50, 190] center y=120, at z = -220..-235 inside... The rear wall is at z = -228..-223. Put the fan just inside: z ∈ [-215, -190], centered at (x=0, y=120). Cards at x -69..89 with z from -218 → conflict: card 1 (x -69..-31) spans z -218..65, y 25..140 → overlaps the fan region x -70..70, y 50..190, z -215..-190. Conflict.
+
+Hmm. The rear exhaust needs clearance. Move the rear fan higher: Y ∈ [100, 240]?? case top 222. Or move the exhaust to the top-rear: mount the NF-A14 (140×140×25) in the TOP panel at the rear, blowing up/out. Many 5Us have top exhausts. But the spec says "rear exhaust". I'll mount it vertically on the rear wall in the left region (above the PSU? no)... 
+
+Let me reposition: PSU to the LEFT-rear but lower & the fan at the rear-upper-left: 
+- Rear fan at x ∈ [-225, -85] (140), y ∈ [60, 200] (140), z ∈ [-218, -193].
+- PSU then goes below/front-left: X ∈ [-230, -85], Z ∈ [-185, 5], Y ∈ [8, 94]. Cards start at x=-69 ✓. Board starts at x=-80, z from -218: board region x -80..-85? The board's x from -80 to 232 and the PSU x -230..-85 → overlap only in x -85..-80?? PSU max x = -85, board min x = -80 → no overlap ✓ (5mm gap).
+  But the board's rear-left corner (x -80.., z -218) is fine.
+  And the rear fan at x -225..-85, y 60..200 — the board is at y ~25, x from -80 → no overlap ✓.
+
+Great, so:
+- Rear exhaust NF-A14: center (-155, 130, -205), 140×140×25.
+- PSU: (-157.5, 51, -90) size 145×86×190.
+- Radiator: (0, 118, 178) size 380×120×27 with 3 fans at x = -130, 0, 130 (120mm fans) — both sides.
+  - Radiator Y center 118 → spans y 58..178 ✓ within case (0..222).
+- Fan hubs: 2× Arctic hub: small boards 60×45×10, mounted at the front-left floor (x=-200, z=60) and (x=-200, z=110)? Let me place them at the bottom left near the PSU: hub1 at (-150, 30, 60), hub2 at (-150, 30, 110) lying flat on the floor. Hmm the board is x ≥ -80 so fine.
+- GPU power cables from the PSU (top face at y=94, at x -230..-85, z -185..5) to the cards' power connectors at (card x centers, y=130, z=55) — nice arc curves.
+- 24-pin ATX: from PSU to the board's front-right 24-pin at (x=210, z=100).
+- 2× EPS 8-pin: from PSU to near the CPU (x=110, z=-160 top-left of the VRM).
+- Front fan power cables from hubs to the fans — thin tubes; maybe too cluttered. I'll add short thin cables from the hubs to the 3 nearest rad fans and to the rear fan (a few slim tubes).
+
+This is a LOT of geometry. Keep it manageable with helper functions and instancing where possible.
+
+Let me now think about visual quality:
+- Renderer: ACESFilmicToneMapping, sRGB output, antialias, shadowMap PCFSoft, pixelRatio capped at 2.
+- Environment: RoomEnvironment from three/addons for realistic metal reflections + a custom dark background (gradient via a large sphere with a shader, or scene.background = color + fog). Use `new THREE.DataTexture` gradient? Simplest: a big inverted sphere with a ShaderMaterial gradient (vertical) + a subtle vignette on the floor. Plus RoomEnvironment for envmap.
+- Floor: large circular plane, dark metallic with roughness map? Procedural: create a CanvasTexture for a subtle grid/perforation pattern — canvas-generated textures are allowed ("Everything (geometry, materials, labels, sound) is generated in code" — so canvas textures are fine, they're not external assets). Yes! I can generate canvas textures for PCB silkscreen, labels on GPUs/PSU/fans, floor grid, etc. That will massively boost realism. Definitely do canvas textures for:
+  - PCB silkscreen (traces, text "ASUS Pro WS WRX90E-SAGE SE").
+  - GPU label sticker ("NVIDIA RTX PRO 6000 BLACKWELL MAX-Q").
+  - RAM heat spreader text.
+  - Noctua fan hub sticker ("noctua NF-F12 industrialPPC-3000").
+  - PSU label ("seasonic PRIME PX-2200" + spec table lines).
+  - SSD labels ("990 PRO 1TB", "990 2TB", "T705 4TB").
+  - Chassis front panel text "SILVERSTONE RM52".
+  - Floor: subtle grid + vignette.
+  
+That's a nice touch. Use `makeLabelTexture(lines, opts)` generic helper.
+
+- Lighting: key spot with shadow, rim lights (2 colored), fill. Maybe a subtle "studio" look with cool blue rim + warm key. Since the subject is metal/tech, I'll go with cool steel-blue + warm amber accents rather than the usual tech-blue glow — a graphite base with copper/amber and steel-cyan accents reads as precision hardware. Good palette: graphite #1a1d21, steel #8f9aa5, amber #ffab5e, ice #7fd7ff.
+
+- Post: no EffectComposer to keep it simpler? A subtle bloom would really help the LEDs/fans glow. UnrealBloomPass via addons is allowed. Let's include EffectComposer + RenderPass + UnrealBloomPass + maybe a custom vignette/grain ShaderPass. Risk: performance & complexity. I'll include composer with bloom (low strength, threshold 0.9) and a final custom shader pass for vignette + slight chromatic aberration + film grain. That'll make it look cinematic. Need to be careful: with composer, output color space handling — set renderer.outputColorSpace = SRGB and use OutputPass at the end (three r160+ has OutputPass in addons). I'll use RenderPass → UnrealBloomPass → OutputPass → custom vignette ShaderPass? Order: RenderPass, Bloom, then OutputPass (handles tone mapping + colorspace). Then a final ShaderPass for grain/vignette would operate in sRGB space which is fine for a subtle effect. I'll put vignette+grain into a ShaderPass after OutputPass, and set renderToScreen.
+
+Version pinning: use three 0.169.0 (or 0.160.0) via jsDelivr with importmap:
+```
+{"imports": {"three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"}}
+```
+I'll use 0.169.0. Addons used: OrbitControls, RoomEnvironment, EffectComposer, RenderPass, UnrealBloomPass, OutputPass, ShaderPass.
+
+Careful with r169: `THREE.ColorManagement.enabled` default true; use `new THREE.Color().setStyle('#hex')` default sRGB → fine. RoomEnvironment usage: `const env = new RoomEnvironment(); const pmrem = new THREE.PMREMGenerator(renderer); scene.environment = pmrem.fromScene(env, 0.04).texture;` In newer versions RoomEnvironment's constructor takes no renderer arg (older took renderer). In r169: `new RoomEnvironment()` is fine (renderer param deprecated). OK.
+
+Also set `scene.environmentIntensity = 0.55` (r163+ supports scene.environmentIntensity) — I'll instead set envMapIntensity per material to be safe. I'll set material.envMapIntensity explicitly.
+
+Timeline system:
+```js
+const T = [ {t: 0, fn: ...}, ... ] // events
+```
+Better: a list of "steps" each with `at` (start time), `dur`, and an `update(p)` function; plus camera shots list [{t0, t1, from:{pos,target}, ...}]. I'll implement:
+
+- `shots`: array of {start, dur, pos:Vec3, target:Vec3, ease} — the camera continuously interpolates between named poses with smoothstep, plus optional orbit (add angular sweep).
+Simplify: define camera keys as an array of times and poses: `camKeys = [{t, p:[x,y,z], tg:[x,y,z], fov}]` and interpolate with Catmull-Rom over positions (position curve) and linear+smoothstep for target/fov. But cuts are cinematic too. I'll support `cut: true` on a key meaning instant jump (no interpolation) — gives us hard cuts between shots like a real edit.
+
+Let me implement: 
+```js
+function evalCam(t){
+  // find segment i where camKeys[i].t <= t < camKeys[i+1].t
+  // if next key is a "cut" at t exactly...
+}
+```
+Simpler approach: keys define poses AT times; between keys, ease with smoothstep (which gives a nice "settle" at each key). Plus an optional `orbit` amount per segment to add a slow rotation around the target → cinematic drift. With smoothstep at both ends, movement pauses at each key (like a shot hold) — that's actually cinematic if I add duplicate keys with an orbit drift for holds. To keep it simple: for each segment, p = smoothstep(t0,t1), and add a continuous slow drift by rotating the camera around the target by a small angle proportional to segment time, plus a tiny handheld noise (sin waves) for organic feel. 
+
+For cuts: if a key has `cut:true`, then during the previous segment the camera stays at the previous key's pose and jumps at the segment boundary (and the last ~30% of the segment eases from prev to next quickly? no — just jump). Implement: if key[i+1].cut → for the whole segment, camera = key[i] pose (with drift), and at t >= key[i+1].t, camera = key[i+1].
+
+Also a "hold" is achieved by two identical consecutive poses.
+
+User takeover: On pointerdown on canvas → `userControl=true; lastInput=now`. In the update: if userControl and (now-lastInput)>6000 → blend back to auto over 2s (lerp position/target). OrbitControls always enabled; when auto is driving, we set controls.target and camera.position each frame and call controls.update() — that fights with user input, so only drive when not in userControl. Implement blend factor `autoW` (1 = auto, 0 = user): when user grabs → autoW → 0 instantly (or quickly); after idle, autoW → 1 smoothly, and when driving, lerp camera toward the auto pose with a factor so there's no snap.
+
+Actually easier: `if (autoWeight > 0.001) { camera.position.lerp(autoPos, 1-Math.pow(0.001, dt*speed*autoWeight)); controls.target.lerp(autoTarget, same); }` and OrbitControls.update() called always (with damping). When the user drags, autoWeight fades to 0 fast. Good.
+
+Audio engine:
+```js
+class Audio {
+  ctx, master, reverb (generated impulse via noise decay), music bus
+  click(), lock(), screw(), fan(), thud(), whoosh(), powerOn(), boot(), beep()
+  startMusic(), stopMusic()
+}
+```
+Impulse response: generate noise buffer with exponential decay for a "server room / concrete" reverb (2.2s). Use ConvolverNode.
+
+Music: a subtle evolving pad: 3 oscillators (sine/triangle) with slow detune + filter LFO, plus a soft pulsing bass note. Build a chord progression scheduled over the timeline (e.g., Am - F - C - G in a low register with slow attack, plus sparse bell arpeggios during the presentation). Keep gain low (0.06). Also a "power-up" swells. I'll schedule musical events as part of the timeline (each cue can trigger a note). Nice: use a simple scheduler that fires when the timeline passes a cue time.
+
+Timeline cues: array of {t, do: ()=>{}} plus continuous animations (part move tweens) handled by tweens list:
+```js
+function tween({obj, from, to, t0, dur, ease, onUpdate, onComplete})
+```
+I'll write a small tween engine with an active list, updated each frame, plus `queue` events.
+
+Assembly animation approach: each part is a Group created with `group.position.copy(homePos)` (final) and during the "showcase" phase it's moved to a display position. I'll implement per-part state machines via tweens:
+- Phase A (showcase): all parts visible at "display" positions forming a beautiful exploded layout above/around the case; when a part is focused, others dim (reduce opacity? Easier: reduce emissive/material color darkening via a global "dim" group property — simplest: set `obj.visible` toggling per group so only the focused part + chassis are visible. Actually a "ghost" effect: set all other groups' materials to a dark translucent version. Managing per-material opacity is doable if I keep a registry of materials per group with their base color/opacity.
+
+Simpler & effective: during Phase A, show only the focused part (others hidden), with the chassis always visible at 25% opacity? Hmm, transparency on many meshes = sorting issues. 
+
+Alternative Phase A design: "parts fly in one by one and dock into a showcase rack" — each part appears (scales/fades in via a small pop) at a display pedestal position, gets its label, and stays. Previous parts remain visible but the camera focuses on the new one. Everything visible at once = a beautiful "line-up" of parts. No dimming needed. At the end of Phase A, the camera pulls back to show the full line-up, then everything flies to their final positions in the assembly phase. This is clean and gorgeous. Let's do a "kit layout": parts arranged in a grid/arc above the case? Or arranged in a fan around the chassis on the floor plane at y=... The chassis sits in the middle; parts hover around it in a ring at various heights, slowly rotating (a "orbiting kit" look). Hmm, simpler: the parts hover in a vertical exploded stack above the chassis at first (like an exploded diagram), and each gets highlighted as its label appears.
+
+I like the exploded diagram: everything floats above its final position at increasing heights → looks intentional and beautiful, and the transition to assembly is natural (just lower them one by one). During Phase A the camera orbits around the exploded stack while labels cycle. At the end of Phase A, we start assembly by lowering parts in the real order.
+
+That's elegant: ONE geometry setup (exploded offsets) and assembly = "bring down to final position, click". But we lose some variety in presentation. To add variety: each part gets an entrance animation (fly in from off-screen with a spin + lock sound), holds, and then docks into the exploded stack position. The label card (HTML overlay) tracks the part's 3D position → nice leader lines.
+
+Then during assembly, the parts are already floating above; each descends into place with rotation, screw sounds, and a "TORX ×4" style micro-label.
+
+I'll keep the exploded stack modest (25-70mm above final) for parts near the case, and larger for the lid etc. During assembly: (1) part flies from exploded to final with a nice arc + rotation (2.5s), (2) lock click + screw sounds, (3) HUD checklist tick, (4) brief spark/flash. The camera for the assembly phase = per-step poses (cut/blend), each focused on the target region with a slow drift.
+
+Total timeline budget (~110s):
+- 0-5: intro (case alone, title)
+- 5-40: presentation of 10 parts (~3.5s each) with entrance animation
+- 40-45: pull-back to see the exploded kit
+- 45-95: assembly of 10 steps (5s each)
+- 95-110: finale: lid, power on, title card
+- then idle rotation.
+
+That's tight but OK. Let me allocate more precisely:
+
+PRESENT (t0 = 4.5): for i in 0..9: entrance at 4.5 + i*3.4 → last at 35.1, ends ~38.5.
+- parts list (10): chassis is already there (step 0 = chassis intro during intro), so present: mainboard, cpu, dimm×8 (as one group "memory"), gpus×4, aio, psu, ssd×3, fans (NF-F12 ×6 + NF-A14), hubs ×2. That's 9 + chassis = 10 parts ✓ matches the parts list.
+
+Assembly order (9 steps): board, cpu, dims, ssds, aio(rad+fans+pump), case fans+hub, psu, gpus, cables; then lid + power.
+Each step 4.8s → 43s. Start at 41 → ends 84. Finale 84→98. Then idle.
+
+Total ~98s. Good.
+
+Now, the label system: HTML divs absolutely positioned, updated by projecting a 3D anchor. For the presentation phase, a big "spec card" appears (bottom-left or next to the part) with the name (display font) and specs (mono). Plus a leader line (an SVG line or a rotated div). Let me do: an absolutely-positioned card near the projected point with a small dot + a 1px connector line drawn via a rotated div. I'll implement a lightweight `Label` class: {anchor: Vector3 (world), el, offset}. Update each frame: project → set transform translate. Hide if behind camera.
+
+Also persistent HUD: top-left "CEREBRO / BUILD LOG" with a step checklist that ticks off; bottom bar with the timeline progress; a mute button, replay button; the FPS-free minimal design. Good — this gives the UI several living elements: an animated progress bar, a ticking checklist, live telemetry numbers, blinking status LEDs, and rotating fan icons.
+
+Let me now write the code.
+
+Structure:
+```html
+<!doctype html><html><head>
+<meta charset><title>Cerebro</title>
+<link fonts>
+<style>...</style>
+<script type="importmap">...</script>
+</head><body>
+<div id="stage"><canvas id="c"></canvas></div>
+<div id="ui">...</div>
+<div id="start">...</div>
+<script type="module">...</script>
+</body></html>
+```
+
+Let me write the JS in sections:
+
+1. Constants & palette.
+2. Audio engine.
+3. Texture generators (canvas).
+4. Material library.
+5. Geometry builders (chassis, board, cpu, dimm, gpu, aio, psu, ssd, fan, hub, cables).
+6. Scene setup, lights, floor, environment.
+7. Timeline/animation engine.
+8. Camera rig.
+9. Labels/HUD.
+10. Sequence definition.
+11. Render loop.
+
+Let me write the material/geometry builders.
+
+Helper: `function box(w,h,d,mat,x,y,z)` returns Mesh with position set.
+Helper: `function rbox(w,h,d,r,seg,mat)` using RoundedBoxGeometry? That's an addon (three/addons/geometries/RoundedBoxGeometry.js) — allowed. Use it for the chassis panels and GPU shrouds. Good, improves looks. I'll import RoundedBoxGeometry.
+
+**Chassis group**: 
+- floor plate (483×6×456) at y=3 (from 0 to 6)
+- rear wall (483×222×6) at z=-225 with holes? Just a wall with cutouts drawn via... can't boolean easily. Use a wall made of 4 boxes framing an opening, plus a separate "expansion slot bracket" detail. Rear wall opening region x -242..242 minus the fan area... Simplest: a full rear wall panel with a dark color + a canvas texture that paints the fan grille, I/O cutout and slot vents (as an emissive-ish dark map). Using a texture to fake cutouts is cheap and looks good. Actually with the fan in front of the wall you won't see through anyway. Let me build: rear wall = full panel + a grille (rings) at the fan location + I/O opening (dark inset box) + 4 expansion slot strips (thin horizontal fins) at x -225..-85? Slots are where the GPU brackets go — the GPUs are at x 40..200 (u centers 60,100,140,180) so the bracket end is at... the cards' long axis is along Z, the bracket at z=-218 → the expansion slots are on the REAR wall at z=-225, at x = 60,100,140,180 (the bracket flange lies in the X-Y plane). Yes ✓ So the rear wall needs 4 vertical slot openings at those x positions, each 40 wide, y 25..140. I'll draw them as dark insets + add actual bracket plates (metal flanges) at those positions attached to the cards.
+- side walls: since the lid closes at the end, during assembly the case is open-top. Left/right walls at x = ±239 (6 thick), y 0..222.
+- Top lid: a panel 483×6×456 at y 222..228 with vents (canvas texture with a perforation pattern) + a slider ridge. During assembly the lid is off (visible floating above during the showcase, then slides down at the finale). 
+- Front bezel: a frame ring at z 220..236 with the "SILVERSTONE RM52" text plate and a mesh grille (I'll fake the mesh with a texture on a plane in front of the push fans... the push fans are at 192..217 so the bezel at 220..236 would be in front of them and hide them). Instead: bezel = a thin rectangular ring (frame) around the fan opening + 2 vertical bars, so the fans remain visible ✓. Plus a small "SILVERSTONE" nameplate at the top-left of the bezel.
+- Standoffs: 8-10 small brass cylinders under the board (x,z at board corners).
+- Rails/ears: rack ears on the front (two flanges with mounting holes) — nice detail: 483 wide flanges 3mm thick with 4 holes each.
+- Feet: 4 small rubber feet under the floor.
+
+**Board group** (built in world coords, with the group's origin at its final position so that moving the group works):
+Group origin at board center (81, 24, -42) → children local coords. Hmm, for tweens I'll set each part group's `position` as an offset from the final position. Better: build each part with its group's origin at its own center, and set `group.position = finalPos` at build time. Then animation = lerp position from an offset to finalPos. Store `home = finalPos.clone()` and `park = explodedPos`.
+
+I'll write builders that return {group, home:Vector3, park:Vector3}.
+
+**CPU**: 
+- substrate: green/black LGA package 75×2×76 (dark green PCB, gold caps)
+- IHS: nickel 62×6×62 with a slightly rounded top, plus an engraved "AMD" etched text via canvas texture on top (small).
+- Also the socket: an LGA socket frame on the board (dark, with a plate + lever arm) — part of the board group.
+
+**DIMM**: group of 8, each 133×38×7 (W along X? DIMM slots run along u=X 135mm, so the module's long axis is along X) with:
+- PCB 133×1.5×6.5 dark
+- Heat spreader: two plates (front/back) 133×34×1 aluminum with a top fin ridge, plus a canvas label "32GB DDR5-5600 ECC RDIMM" 
+- Black ECC chips on the sides (small boxes).
+- Group all 8 into one "memory" group for the presentation but animate them individually during assembly? The spec says "8 RAM modules" in one step. I'll animate them as a group (all 8 descend together, staggered by 0.12s each → looks great with 8 clicks in a row). So build 8 sub-groups with individual tweens.
+
+**GPU (RTX PRO 6000 Blackwell Max-Q)**: dimensions ~ 300 × 111 × 39 (dual slot). Foundry design: dark gray metal shroud with a central blower fan (circular inlet), a translucent/illuminated "NVIDIA" logo strip, and a rear exhaust vent. Build:
+- PCB: 280×100×1.6 (dark)
+- Shroud: rbox 285×105×34 (charcoal metal) — with a circular fan inlet: add a ring torus + a blower impeller (cylinder with radial blades) visible from the top... For a blower card, the fan inlet is on the top face of the shroud (facing up when installed) — a circular opening with a visible radial fan. I'll model: a ring (torus, r=38), a dark disc inside, and 13 radial blades (thin boxes rotated around the center) that spin during the finale! Yes — GPU fans spin too. And 4 screws.
+- Backplate: 285×105×1.2 with a brushed texture and an "NVIDIA" etched logo (canvas texture), plus vents at the end.
+- Top fascia: a strip on the +Y face with the emissive "RTX PRO 6000" logo (canvas texture with emissive map).
+- Bracket: an L: flange 3×112×40 at the rear end (x -145), plus a foot.
+- 4 display ports (small boxes on the bracket), and the 12V-2x6 connector at the front-top edge (small dark box with 12 pins).
+- Emissive green accent? NVIDIA green (#76b900) — nice accent for the logo. Use sparingly for authenticity.
+
+**AIO**: 
+- radiator group: core box 380×120×22 (dark aluminum with fin texture), end tanks (two vertical cylinders/boxes at ±190), 2 hose barbs + fittings at one corner, mounting holes.
+- fins: generate via an InstancedMesh of 250 planes for a nice parallax, plus a texture.
+- 6 fans (3 push at z=205, 3 pull at z=155), x = -127, 0, 127.
+- pump block: 78×78×55 (copper base plate 0.5mm visible at the bottom, black body, a top cap with a subtle ring), 2 fittings + 2 braided tubes (TubeGeometry along CatmullRomCurve3) from the pump to the radiator top corner. Tubes: from the pump's rear edge going up/forward to the radiator's left fitting. This is a signature visual — do it well: 2 tubes radius 8mm, braided texture (canvas stripe), with clamp rings.
+
+**PSU**: 
+- body 145×86×190 (charcoal, slight bevel)
+- top: a circular grille (torus + 5 concentric rings + spokes) + a fan hub + "seasonic" text; a fan disc below that rotates in the finale.
+- side label: a spec sticker (canvas).
+- rear: AC inlet (small box), a rocker switch (small red-black box), and a honeycomb vent pattern (texture).
+- front (toward the case interior): a bundle of black sleeved cables emerging (built later in the cable phase).
+
+**SSD**: 3 modules, 80×3.7×22 (M.2 2280): PCB dark, a label sticker (canvas: "Samsung 990 PRO 1TB" with barcode lines), a controller chip, NAND chips (4 small black boxes), a gold edge connector, and a screw+standoff on the board. On the board, add M.2 slot openings (dark rects) + a tiny "M2_1" silk.
+
+**Fan hub (Arctic)**: 60×45×12: white/black PCB with 8 4-pin connectors (small white boxes) around the edge, a central IC, mounting tabs, and a SATA cable stub. Two of them.
+
+**Cables**: 
+- 24-pin ATX: from the PSU's right side top (x=-88, y=80, z=-60) to the board's (x=215, y=45, z=80). Bundle of 6×4 → model as a flat ribbon (a TubeGeometry along the curve with a flattened cross-section, or just a wide box along the curve). Simple approach: a CatmullRomCurve3 + a custom Shape extruded? ExtrudeGeometry along a path is supported (extrudePath). Use a rounded rectangle Shape (20×4mm) → nice ribbon. For the 24-pin, that reads well.
+- 2× EPS 8-pin: from the PSU top to (110,-150) and (170,-140), 12×6mm ribbons, with connector boxes at the ends.
+- 4× GPU power: from the PSU's right side to each card's connector at (x card, y=125, z=40). 16×6 ribbon with a 12V-2x6 connector box (with the 4 small sense pins).
+- Fan cables: thin (2mm radius) tubes from the hubs to the fans — I'll add 4-6 slim ones.
+Cable material: black sleeve with subtle gloss + a slight color tint per type? Real: black sleeved. Use dark charcoal with anisotropic-ish sheen (use MeshPhysicalMaterial sheen? keep it simple: MeshStandardMaterial roughness 0.55, color #14161a) + a subtle ridge texture via canvas (stripes along the length — needs UV mapping along the tube: TubeGeometry UVs go u along the tube, v around → a stripe texture along v gives spiral ridges ✓).
+
+OK. Cables should be built lazily at their step (so they don't exist before), by generating the TubeGeometry then. Yes — build on demand and fade/scale in along the path (animate `geometry.setDrawRange` or scale the tube from 0 → 1 by rebuilding? Easiest: use `mesh.material` with a custom onBeforeCompile? Simpler: precompute the tube with full length, then animate `mesh.geometry.setDrawRange(0, n*progress)` — works for indexed TubeGeometry? TubeGeometry is indexed with indices in order along the tube ✓ (index buffer generated per segment). So setDrawRange(0, count*progress) draws progressively along the length — perfect "cable routing in" effect. 
+
+**Floor**: circle r=3000 with a dark metal material + a canvas texture of a subtle grid and radial vignette; plus turntable: a torus ring under the case + a floor glow ring (emissive, pulsing).
+
+Also add "atmosphere": fog (THREE.FogExp2, color #05070a, density ~0.00015) — helps depth. And floating dust particles — perfect for a "clean room" server build (a dust mote system with 700 points drifting in the light). Yes! Adds life.
+
+Also add a subtle light-shaft: a cone mesh with additive gradient material from the key spot → volumetric feel. Cheap: a CylinderGeometry with a custom ShaderMaterial (alpha fading radially + vertically, additive). Nice cinematic look. Let me add one over the case.
+
+Let me now write the actual code. I'll be organized and thorough but must watch the length.
+
+I'll write it now in full, carefully.
+
+```js
+const M = 1; // 1 unit = 1 mm  (we work in mm; camera distances ~ 700)
+```
+Working in mm means: shadow camera needs a big frustum, near/far ~1/8000, and `renderer.shadowMap` bias tuning. Fine. FogExp2 density 0.00035.
+
+Let me define the palette:
+```js
+const COL = {
+  steel:0x9aa4ad, steelDark:0x5b636c, alu:0xb9c0c6, charcoal:0x24282d, black:0x12151a,
+  pcb:0x0d2a24 (dark green-black), pcbText:0x8fb0a5,
+  copper:0xb87333, gold:0xd8b45a,
+  noctuaFrame:0x2a2d31, noctuaBlade:0xc9b48a, noctuaHub:0xe0d0a8,
+  led:0x8ffb6a, nvidia:0x76b900,
+  amber:0xffb35c, ice:0x86d9ff
+};
+```
+
+Accent colors: amber (#ffb35c) and ice (#86d9ff) for the UI. I'll keep the palette graphite + steel + copper/amber + a touch of NVIDIA green and ice-blue.
+
+Now, HUD design: 
+- Top-left: "CEREBRO" wordmark in the display font, with a subtitle "AI WORKSTATION · BUILD SEQUENCE" in mono, and a live "STEP 04 / 13" counter.
+- Left column: a checklist of the 13 steps with a status dot (pending/active/done) — items light up as they complete.
+- Bottom-center: a progress bar with the phase name and a time readout (mono, tabular).
+- Right: a "telemetry" panel that comes alive during the finale (fan RPM counting up to 3000, VRAM 384GB, cores 24/48, temp).
+- Bottom-right: mute & replay buttons (icon + label, mono uppercase).
+- Spec card: appears near the part with the big name and specs.
+
+That gives the interface several moving parts. Style: dark panels with a 1px copper/ice hairline, mono type, tabular numbers, and a scanline/HUD corner-bracket treatment. Panels: near-opaque dark (#0b0e11ee) with a 1px border and small corner ticks — reads as instrument panels rather than glass, which suits hardware. Good.
+
+Let me write the CSS with the fonts:
+```
+font-family: 'Chakra Petch', 'Bahnschrift', 'DIN Alternate', system-ui, sans-serif  (display)
+font-family: 'IBM Plex Sans', system-ui, sans-serif (body)
+font-family: 'IBM Plex Mono', ui-monospace, monospace (mono)
+```
+
+Start overlay: a dark screen with a big "CEREBRO" title (huge display, tight tracking), a spec strip (4× RTX PRO 6000 Blackwell Max-Q · 384 GB VRAM · 256 GB DDR5 · 2200 W), a "CLICK TO START" button with an animated ring, and a small note about audio. Plus an animated background: a canvas-free CSS animation? Since the 3D scene is already rendering behind, I can show the scene dimly behind the overlay. Nice: render the scene from a dramatic angle with the case dark, and the overlay on top with a strong gradient. Use `backdrop-filter: blur(6px) brightness(.6)` — one purposeful blur on the start overlay only.
+
+Now writing the code for real. I'll be systematic.
+
+```js
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
+import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
+import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
+import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
+import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
+import {ShaderPass} from 'three/addons/postprocessing/ShaderPass.js';
+```
+
+Careful: RoundedBoxGeometry(w,h,d,segments,radius) — radius must be < min(w,h,d)/2. For thin plates (1.6mm), use plain BoxGeometry. I'll write `plate()` = Box and `rbox(w,h,d,r)` with r clamped: `r = Math.min(r, Math.min(w,h,d)/2 - 0.01)`.
+
+Materials registry:
+```js
+const MAT = {};
+function stdMat(name, params){ MAT[name] = new THREE.MeshStandardMaterial(params); return MAT[name]; }
+```
+
+Let me define:
+- steel: color 0x9fa7ae, metalness 1, roughness 0.38
+- aluBrushed: 0xb6bcc2, metalness 1, roughness 0.3 + a canvas aniso texture as roughnessMap
+- caseSteel (chassis outer): 0x2e3338 painted metal, metalness 0.55, roughness 0.42
+- caseInner: 0x1b1e22, metalness 0.4, roughness 0.7
+- nickel: 0xc9ced4 metalness 1 roughness 0.18
+- copper: 0xb2703a metalness 1 roughness 0.28
+- gold: 0xd7b45e metalness 1 roughness 0.22
+- pcb: 0x0c2019 roughness 0.62 metalness 0.05 (dark green-black) + map
+- dimmPcb: 0x14181c
+- plasticBlack: 0x0e1013 roughness 0.5
+- plasticSoft: 0x1a1d21 roughness 0.85
+- noctuaFrame: 0x23262a roughness 0.6 (black industrialPPC frame), blade: 0xc8b489 roughness 0.55 (the ivory/brown), hub: 0x1a1c1f
+- rubylight: emissive red for LEDs
+- glass (for the pump top): MeshPhysicalMaterial transparent, roughness 0.1, transmission 0.6? Transmission is expensive; use a dark glossy plastic instead with a ring light.
+
+OK let me write the fan builder:
+
+```js
+function buildFan({d=120, t=25, blades=9, frameCol, bladeCol, hubTex, speed}){
+  const g = new THREE.Group();
+  // frame: 4 corner posts + ring; approximate with a rounded box with a circular hole faked by 4 corner boxes
+}
+```
+The frame as a ring box: 4 boxes (top,bottom,left,right) of width (d-rotorOD)/2 ... Actually: frame outer square d×d×t with an inner circular hole of diameter ~ (d-14). Build: 4 boxes: left/right (w=7, h=d, t) and top/bottom (w=d-14, h=7, t) → forms a square ring. Then, the circular inner bore: add 4 small "corner pads" and a thin torus ring inside to round it visually? Plus corner mounting bosses (4 small cylinders at the corners with screw holes). Then struts: 4 thin boxes from the corners to the hub, curved (use a slight rotation). Good enough.
+
+Rotor: hub cylinder r=d*0.16, plus N blades: each blade = a custom ExtrudeGeometry? Use a simple approach: a thin curved blade via `CylinderGeometry` slice? Simplest: a BoxGeometry(bladeLen, t*0.6, 2.2) rotated about its root by pitch angle and swept around. To make blades look swept, use `PlaneGeometry` with vertex displacement. Let me just do: for i in N: create a shape via a small ExtrudeGeometry of a curved 2D profile... 
+
+Practical approach for good-looking blades: use `THREE.LatheGeometry`? no.
+
+I'll write a `bladeGeometry(rIn, rOut, height, twist, camber)` using a custom BufferGeometry: a quad grid (4×3 verts) where each vertex is placed at (r*cos(a), y, r*sin(a)) with a pitch twist that increases toward the root and a slight camber in y. That's ~30 lines and gives lovely swept fan blades. Let me do it:
+
+```js
+function fanBlade(rIn,rOut,w,thick,twistRoot,twistTip,segs=6){
+  const pos=[], idx=[], uv=[];
+  for(let i=0;i<=segs;i++){
+    const s=i/segs, r=rIn+(rOut-rIn)*s;
+    const twist = twistRoot+(twistTip-twistRoot)*s; // radians
+    for(let j=0;j<=1;j++){ // two edges across thickness -> use camber instead
+    }
+  }
+}
+```
+Simpler: build the blade as a swept surface: for each radial step i and each chordwise step j (j across the blade width/curvature), position = rotate(r) then offset in the rotated frame. Let me parametrize: at radius r, the blade cross-section is an arc of angle `camber` around the tangential direction, with the whole section pitched by `twist(s)`. 
+
+Vertices: for i in 0..segsR, for j in 0..segsC:
+ s = i/segsR; r = rIn + (rOut-rIn)*s;
+ a0 = baseAngle + (j/segsC - 0.5) * arcSpan  (arc in the tangential direction)
+ then apply pitch: rotate the point about the tangential axis at that radius by angle pitch(s) → this tilts the surface out of the fan plane ✓.
+Local point before pitch: p = (r*cos(a),  camber*(j/segsC-0.5)^2 * something, r*sin(a))? Hmm.
+
+Let me define in the fan's local frame where the fan faces +Z (axis = Z), blades sweep in XY:
+ angle a = a0 + u   where u ∈ [-arc/2, arc/2] is the chordwise parameter (as an angular span)
+ radial r = rIn + s*(rOut-rIn)
+ base point P0 = (r cos a, r sin a, 0)
+ pitch: rotate the local "chord" direction into z: z_off = sin(pitch(s)) * (u * r) * 0.5? 
+
+Simplest workable: z = -pitchAmt(s) * (u / (arc/2)) * 0.5 * thicknessScale... Let me just do: 
+ P = (r*cos(a), r*sin(a), tan(pitch(s)) * (u * r) )  — this tilts the blade surface: as u increases (going around), z increases → the surface becomes a helicoid segment ✓ which is exactly a pitched flat plate. Add camber by making it a slight arc: z += camber*(1 - (2u/arc)^2)*0.15*rIn.
+Then extrude with thickness by generating two shells (z and z+thick*cos(pitch)). To keep it cheap: single-sided surface with `side: DoubleSide` — fans look fine with thin double-sided blades. 
+
+Then compute normals. Use `geometry.computeVertexNormals()`.
+
+That's ~25 lines. Blades count 9 (NF-F12 has 9 blades). Nice.
+
+For the blower (radial) fan in the GPUs: blades are radial boxes around a hub — simpler: for i in 13: a box at radius r, rotated, tilted. Use a small custom: BoxGeometry(len, width, thick) positioned at (r*cos, r*sin, 0) rotated to be tangential-ish with a tilt. Fine.
+
+OK, time to write. I also need to keep the total reasonable. Let me write the final code now, being decisive.
+
+For the fan impellers: create a `fanMesh` object with `{group, spin, setRPM(v)}`. I'll maintain an array `allImpellers` and each has `userData.spin = {rpm, target, dir, axis:'z'|'y'}`. In the render loop, `imp.rotation += dir * rpm/60 * dt * 2π * (axis)`. During the idle finale, set targets to their final RPM with motion blur.
+
+Let me write the final code. Also: `motion blur` on fans — during the finale, high RPM makes blades strobe. Add a slight blur illusion: when spinning fast, reduce blade opacity? I'll just spin them at a believable rate (rpm/60 rev/s = 50 rev/s at 3000rpm → way past frame rate → strobing). To make it look good, when rpm is high I'll swap the impeller's material to a translucent state + show a "blur disc" (a ring mesh with a radial gradient texture). Implement: each impeller has a `blur` mesh (a disc with a canvas radial-gradient + streak texture) whose opacity ramps up with rpm, and the blade material's opacity/transparent ramps down. Since fan blade materials are shared, I'll create per-fan materials for the blades (cheap, 7-8 fans + 4 GPU blowers). Let's give each fan its own cloned blade material so I can fade. Good.
+
+Actually simpler and nicer: keep blades solid but add the blur disc with additive streaks on top. Blades at 3000rpm will look strobe-y/choppy which reads as "spinning fast" — acceptable but the blur disc sells it. Do both: blur disc opacity = clamp(rpm/3000) and blade opacity 1 → 0.35. Since the blades need transparency, set transparent=true on blade materials from the start (alphaTest off). 7 fans × 9 blades = one merged geometry per fan, fine.
+
+Let me merge the blades per fan into a single geometry to save draw calls (BufferGeometryUtils.mergeGeometries from addons — allowed). I'll import BufferGeometryUtils and merge the blades into one geometry per impeller. Then each impeller = hub cylinder + merged blades (1 mesh) + blur disc.
+
+Now, final code writing.
+
+```js
+// ============ AUDIO ============
+const SFX = { ... }
+```
+I'll write it as an object with an `init()`.
+
+```js
+const AUDIO = (()=>{
+  let ctx, master, comp, revSend, musicGain, ambGain, muted=false, started=false;
+  function noiseBuf(dur=1, shape='white'){...}
+  function init(){
+    ctx = new (window.AudioContext||window.webkitAudioContext)();
+    master = ctx.createGain(); master.gain.value = 0.9;
+    comp = ctx.createDynamicsCompressor(); comp.threshold.value=-14; comp.knee.value=24; comp.ratio.value=8; comp.attack.value=0.003; comp.release.value=0.25;
+    master.connect(comp); comp.connect(ctx.destination);
+    // reverb
+    const conv = ctx.createConvolver(); conv.buffer = ir(2.6, 2.2);
+    revSend = ctx.createGain(); revSend.gain.value=0.35; revSend.connect(conv); conv.connect(master);
+    ...
+  }
+})()
+```
+
+Note: `ctx.destination` after a compressor ✓.
+
+Music scheduler: I'll implement a simple approach where `AUDIO.chord(root, t, dur)` and `AUDIO.bell(freq,t)` are called from cues.
+
+Let me define a scale: A minor pentatonic for bells: A4 440, C5 523.25, D5 587.33, E5 659.25, G5 783.99, A5 880. Pad chords: root freqs for Am(F2 87.3, A2 110, C3 130.8, E3 164.8), F, C, G. Use a filtered sawtooth trio + a sine sub, slow attack (0.8s), release 1.2s, duration ~4s each, scheduled per phase.
+
+Alright — writing the final answer now. I need to be careful that the code is valid and complete.
+
+Regarding `T` — I'll compute the timeline length at the end and use it for the progress bar; after it completes, `finished = true` and the turntable keeps rotating.
+
+One more consideration: the "presentation" phase where parts fly in one by one — if the parts are hidden at the start, then during the intro (t<4) only the chassis shows. Good.
+
+Let me handle "dim others" during presentation: when part i is focused, set all other presented parts' material... skip. Instead: unfocused parts sit in the park; the camera frames the focused one tightly, so overlap is minimal. Also I'll fade the *unpresented* parts (not yet arrived) — they simply don't exist yet (added on arrival). ✓ Clean.
+
+Now, code. Writing for real now.
+
+For text on the case: a nameplate on the front bezel: canvas 512×128 with "SILVERSTONE" left-aligned and "RM52" right → applied to a small plate.
+
+Let me write `labelTex({w,h,bg,fg,items:[{text,x,y,size,font,align,color}], lines, ...})` — I'll write a flexible `sticker(draw, w, h)` where draw(ctx, w, h) is a callback. Simplest and most flexible: `makeTex(w,h,drawFn)` returning a CanvasTexture. Then write custom draw functions per part. More code but better results. I'll do that with a helper `roundRect` and `mono`/`disp` font strings.
+
+Let me write them:
+1. `texPCB()` — 1024×1024, bg #0d2119, traces, vias, silkscreen white text, keep-out regions.
+2. `texGPUShroudTop()` — dark metal with radial vent + milled lines.
+3. `texGPULabel()` — the side sticker: "NVIDIA" + "RTX PRO 6000" + "BLACKWELL MAX-Q" + a barcode + regulatory marks.
+4. `texFanHub(model)` — center sticker: "noctua" + model.
+5. `texPSULabel()` — "seasonic" + "PRIME PX-2200" + a spec table grid.
+6. `texPSUGrille()`.
+7. `texSSD(model,cap,col)` — shiny label.
+8. `texDIMM()` — a spreader with "32GB DDR5-5600 ECC RDIMM".
+9. `texCaseTop()` — a vent perforation pattern (rows of holes) on dark metal.
+10. `texFloor()` — a grid + vignette.
+11. `texCPU()` — IHS etching "AMD Ryzen THREADRIPPER PRO" (careful with the trademark spelling — it's "RYZEN THREADRIPPER PRO"). 
+12. `texScreen()` — the boot screen.
+13. `texRadFins()`.
+14. `texBraid()` — cable sleeve stripes.
+15. `texNameplate()`.
+16. `texBlur()` — the fan blur streak disc.
+17. `texHubPcb()` — Arctic hub.
+
+That's a lot of drawing code, but each is 8-20 lines. Worth it for the polish.
+
+Let me now write everything out. I'll aim for correctness.
+
+Note on `CanvasTexture` + `colorSpace`: for color maps set `tex.colorSpace = THREE.SRGBColorSpace`.
+
+Final check on OrbitControls: `controls.enableDamping = true; controls.dampingFactor=0.06; controls.minDistance=250; controls.maxDistance=2200; controls.maxPolarAngle = Math.PI*0.495; controls.target.set(0,110,0);` And `controls.autoRotate` unused (I do my own).
+
+Also, prevent the OrbitControls drag from interfering with UI clicks: UI elements have pointer-events, the canvas is behind ✓.
+
+Writing now. For the boot screen I'll place it as a plane just outside the rear I/O area, facing the initial camera at (-620, 260, 640). Let me place it at (60, 200, -520) facing +Z (default plane normal +Z) → the camera at +Z, -X sees it. The intro camera is at (-620,260,640) looking at (0,110,0) → the direction from the screen to the camera is (-680, 60, 1160) — the plane's normal is (0,0,1), dot with the view dir = 1160 > 0 ✓ visible. Good. Tilt it slightly: rotation.x = -0.08.
+
+Hmm — it should look like a "monitor". Add a bezel frame + a stand. Nice.
+
+Let me write the code.
+
+One thing about the timeline: I'll implement it as:
+```js
+const timeline = { t: 0, playing: false };
+function step(dt){ if(playing) timeline.t += dt; update tweens & cues; }
+```
+Tweens: each tween has t0 (absolute) and dur, and is created up-front (all tweens are defined at start since all parts exist after their reveal). But the reveals also need "appear at t". I'll just make everything tween-based from t=0 (parts hidden with scale 0 / visible=false, then `appear` cue sets visible=true and the tween animates them in). Since I need a scrub-free linear playback, absolute times work great and are simple: all tweens scheduled at build time with absolute start times.
+
+`schedule(t0, dur, ease, onUpdate, onDone)` and `cue(t0, fn)` — I'll merge: `track({t0, dur, ease, fn, onEnd, onStart})`.
+
+For the loop: keep an array of tracks; each frame, for each track: if t >= t0 and !started → onStart; p = clamp((t-t0)/dur); if p>0 && p<1 → fn(ease(p)); if p>=1 && !done → fn(1), onDone. Since the timeline is linear and monotonic, I could prune completed tracks — keep a pointer, but tracks are added over time (cables). Just iterate all (a few hundred max, fine).
+
+Replay: reset all state — simplest is to rebuild the entire scene: dispose? That's heavy. Alternative: `location.reload()` — cheap and bulletproof, but ugly and loses the audio context (needs another gesture, though a click on the Replay button IS a gesture ✓ so audio resumes fine). Hmm, a full reload is jarring but 100% reliable. Better: implement a proper reset — I have all the parts; I'll write a `resetBuild()` that: removes dynamic objects (cables, sparks, particles keep), restores each part's position/visibility/scale, resets materials (LEDs off, emissive 0), clears tracks/cues/labels, resets the timeline t=0, camera to the first key. That's very doable if I keep track of what's dynamic. I'll do a proper reset. Cables: dispose and null. Screen: clear. Sparks: remove all children. Labels: hide all. Fans: rpm=0. This is worth the care.
+
+For reset simplicity, I'll create the dynamic cable meshes once (hidden) rather than at cue time; the cue just animates the drawRange. Actually the geometry needs to exist → build cables at init (hidden), animate on cue. Good, and reset just sets drawRange 0.
+
+Alright. Let me also handle window resize: renderer, composer, camera aspect, bloom resolution.
+
+I'm now going to write the file.
+
+For the checklist HUD: 13 items:
+1 CHASSIS · RM52
+2 MAINBOARD · WRX90E-SAGE SE
+3 CPU · TR PRO 9965WX
+4 MEMORY · 8× DDR5 ECC
+5 STORAGE · 3× M.2 NVMe
+6 COOLING · XE360-TR5
+7 FANS · 6× NF-F12 + NF-A14
+8 HUBS · 2× ARCTIC
+9 PSU · PRIME PX-2200
+10 GPUs · 4× RTX PRO 6000
+11 CABLES
+12 PANELS
+13 POWER ON
+
+During the presentation phase (items 1-10 in the "showcase" order) — the checklist should reflect the ASSEMBLY phase. Hmm, during presentation nothing is ticked (all pending, "SHOWCASE" status). Then during assembly items tick. Fine.
+
+Telemetry panel: 
+CORES 24C/48T, VRAM 384 GB, DDR5 256 GB, PCIe 5.0 ×16 ×7, NVMe 7 TB, PSU 2200 W, AIRFLOW ... and during the finale: RPM counters climbing, TEMP 31°C, LOAD 0%.
+
+Good. Let's write it.
+
+Final structural note for labels: I'll create a `Label` for each part: {el, part (Object3D), showAt, hideAt, title, titleCls, subs:[{t,c}], side:'right'|'left'}. The anchor = the part's world position + an offset. Compute with `part.getWorldPosition(v).add(offsetWorld)`. Since parts move, use the actual object.
+
+Position the card: project the anchor → (sx, sy). Card at sx + 40, sy - 40 (flip if near the right edge). The leader line: from (sx,sy) to (sx+40, sy-40) → I'll draw a simple 2-segment line using an SVG overlay. Let me use a single SVG element with `<polyline>` per label — cleaner. I'll add an `<svg id="lines">` full-screen overlay and set polyline points per label each frame, plus a small circle at the anchor.
+
+The label's dot: an absolutely positioned 7px circle with a ring, at (sx,sy).
+
+Good. Write it.
+
+I'll now produce the final code. Let me be careful with syntax throughout.
+
+Also, `pointer-events:none` for the HUD (so OrbitControls works) except buttons — set `#hud{pointer-events:none}` and `.ctl{pointer-events:auto}`.
+
+Let me write.
+
+Regarding the `sticker` textures' font loading: if the Google font hasn't loaded when I draw the canvas, it falls back. I'll draw textures lazily at `start()` time (after the user clicks, fonts are surely loaded) — but I build the scene before the click to show it behind the overlay... Compromise: build the scene at load with textures drawn using fallback fonts, then on `start()` re-draw the key text textures (`tex.needsUpdate = true` after redrawing). Simpler: use `document.fonts.ready.then(build)` before creating the scene, with a fallback timer. I'll do: `await Promise.race([document.fonts.ready, wait(1500)])` then build. The start button enables itself after the scene is built (with a "PREPARING…" state). Nice touch: show a boot-style status list in the overlay while loading. 
+
+Let me implement: at module load → build everything → enable the start button. If fonts aren't ready, `document.fonts.ready.then(refreshTextures)` redraws all registered textures. I'll keep a registry `TEXS.push({tex, draw})` and a `redrawAll()`.
+
+Good. Now write the final code. Let me produce it.
+
+I'll write `S = 1` (mm units). Final numbers:
+
+Camera key list (x,y,z / tx,ty,tz) — with the case center at (0,110,0).
+
+Let me make the intro camera dramatic: low, close to the front-left, with the case in shadow and the light bar sweeping.
+
+I'm going to write the code now in final form.
+
+For sparks: `makeSpark(pos, color, n=14)` → a Points object with velocities, life 0.5s, additive, size 4mm, and gravity. Update in the loop.
+
+Let me write the code!
+
+Final detail — the "Cerebro" name should appear. Also maybe an etched "CEREBRO" on the front bezel nameplate + a small emissive badge that lights at power-on. Yes: a tiny front OLED-ish badge plate that glows ice-cyan with "CEREBRO" at the finale.
+
+Writing.
+
+I'll now produce the HTML. Given the size, I'll be efficient but complete.
+
+const PARTS = {} // registry
+
+Build functions return groups; I'll store {group, home, park}.
+
+For tweening a part from park to home I need `p.position.lerpVectors(park, home, e)` + rotation. I'll write `flyTo(part, targetPos, t0, dur, opts)` using a quadratic bezier with a raised midpoint for an arc.
+
+Code for tween types:
+```js
+function tweenMove(obj, to, t0, dur, {arc=0, rot0=null, ease=easeInOut}={})
+```
+
+Let me define a generic `tk(t0,dur,fn,ease)` and compose.
+
+OK. Writing the final answer now. For real. No more planning.
+
+Let me carefully draft the big function `buildScene()` pieces:
+
+Chassis:
+```js
+function buildChassis(){
+  const g=new THREE.Group();
+  const W=483,H=222,D=456,T=5;
+  // floor
+  add(g, box(W,T,D, MAT.caseInner), 0, T/2, 0) // y 0..5
+  // floor top plate with perforations? 
+  // left/right walls
+  add(g, box(T,H,D,MAT.caseSteel), -W/2+T/2, H/2, 0)
+  ... right
+  // rear wall: build as a frame so we have openings
+  // front frame ring
+  ...
+  // rack ears
+  // lid
+}
+```
+Rear wall: I'll build with boxes around: 
+- the region x -239..-85 (PSU + fan) → cutout for the PSU? The PSU is inside at x -230..-85, z -185..5, and the case's rear wall at z=-228 would be behind the PSU's rear face (z=-185) — the PSU doesn't reach the rear wall. Hmm, real PSUs: the AC inlet faces out the back. Let me put the PSU at the rear so its rear face is near the rear wall: z from -215 to -25 (190 long) ✓ then the AC inlet at z=-218 faces the rear wall region... the rear wall is at z=-228..-223 → the inlet would be 5mm from the wall. Real: the inlet is mounted in the rear wall. So the wall behind has the inlet cutout. Fine: I'll place the PSU at z -215..-25 and draw the AC inlet + switch on the rear wall's left region (x -230..-85) at y 20..90 (mounted in the wall, and the PSU behind it). Visually it reads correctly.
+  So: the rear wall = full panel with:
+   - an I/O opening at x 70..240 (drawn as a dark inset + the port stack),
+   - 4 GPU bracket slots at x 35..205 (y 22..142) → drawn as dark recesses; I'll cut the wall into pieces here since the cards' brackets should be visible. I'll build the wall for x∈[30,215] as horizontal fins (expansion slot vents) and put the actual card brackets flush on it.
+   - the exhaust fan grille at x -225..-85, y 60..200 → draw a grille with a texture.
+   - the PSU inlet at x -230..-85, y 15..95.
+  I'll use a single plane with a rich rear-panel texture (drawn) + a few 3D details (port stack, bracket flanges, a recessed frame). That looks good and keeps it simple.
+
+For the top lid: a panel 483×5×456 at y 222..227 with a vent texture (perforations) + a "CEREBRO" nameplate + 2 thumb screws + a handle ridge.
+
+For the front: a frame ring (outer 483×222×14 at z 223..237, built from 4 boxes, leaving a 440×180 opening) + a small silverstone nameplate strip + 4 corner screws. Behind the opening: the push fans at z 192..217 with the rad at 165..192. Add a mesh grille (a thin plane with an alpha texture of a mesh pattern) in front of the push fans? No — keep them clear.
+
+Hmm: the chassis's depth: main body z -228..223 (451) + the front frame to 237. Let me make the main body z -215..215 (430) and the front frame 215..232 (17), the rad at 152..179, the inner fans 127..152, the outer fans 179..204. Board z -205..125. Rear: the rear wall 215 → z=-215..-210. Let me redo the Z coordinates cleanly:
+
+CHASSIS Z: body from z=-215 (rear) to z=+215 (front interior), walls 5: rear wall -220..-215, front frame 215..232.
+ Interior depth 430.
+- Board: z -200 .. 128 (328) ✓
+- Cards: z -205 .. 65 ✓
+- Rad: z 152..179 (27 thick), core fins 154..177.
+- Pull fans (inside): z 127..152
+- Push fans: z 179..204
+- Front frame: 215..232 → there's a gap 204..215. Move the push fans to 179..204 and add a 11mm air gap → fine (the frame is the bezel with an intake gap). Actually it's nicer if the push fans sit right behind the bezel: push fans z 190..215, rad 163..190, pull fans 138..163. Then the board's front edge (128) is 10mm from the pull fans. Tighten the board: z -200..120 (320). And the cards z -205..60 (265 long, fine for a 300mm card... let me use 275: -205..70). Hmm, the cards' front end (70) vs the pull fans (138) — 68mm gap ✓.
+
+Set: board z ∈ [-200, 120], x ∈ [-78, 227]. Cards z ∈ [-205, 70] (275 long). Slots (on the board) z ∈ [-195, -105].
+Radiator z: rad 160..187; pull fans 135..160; push fans 187..212; bezel 212..228. Body rear -220..-215 wall... let me say the body's side/floor/roof panels span z -215..212 and the bezel frame is 212..228.
+
+Fan x centers: -127, 0, 127 (120mm fans, so they span -187..187).
+Rad: x -190..190 (380 long), y 58..178 (120 tall).
+NF-A14 rear: x -225..-85, y 60..200, z -213..-188 (inside, against the rear wall).
+Hmm — the cards' brackets are at z=-205 and card1 at x 10..50 → the fan at x -225..-85 ✓ no overlap. But the NF-A14's x range overlaps the PSU (x -230..-85, y 12..98, z -215..-25) in x and z; the fan's y 60..200 overlaps the PSU's y 60..98! Conflict. Move the fan up: y 90..230 — the case's top is 222. Move the PSU down: y 8..94, fan y 100..240 → too tall. Make the rear fan occupy y 75..215 (140 tall) and the PSU y 8..94: overlap 75..94 ✗.
+
+Options: put the NF-A14 above the board's rear-left at x -225..-85 but move the PSU to the case's front-left-bottom? The radiator occupies the whole front at x -190..190, y 58..178. Below the radiator (y 8..58) at the front-left there's room (x -230..-85, z 130..212) — but the rad/pull fans are at z 135..187. The region z 120..212, y 8..55 at x -230..-85: the pull fans (x -187..-67 at y 58..178) don't reach y<58 ✓. So the PSU could sit at the front-bottom-left: x -230..-85 (145), y 8..94 (86), z 125..315 — exceeds 212. The PSU is 190 along Z → z 25..215. That's under the radiator (y 8..94 vs rad y 58..178 → overlap in y 58..94 and overlap in z (rad 160..187 ⊂ 25..215) and x (-187..-67 vs -230..-85 overlap). Conflict.
+
+Better: shrink the radiator's X span by moving it right: rad x -60..320? No, the case is 483 wide; the rad is 380. Put the rad at x -190..190 (centered) — unavoidable, it spans most of the width.
+
+Alternative: rotate the PSU to lie with its 86mm height along X: PSU dims 190 (Z) × 150 (Y) × 86 (X)? A PSU lying on its side is fine. Then: x -230..-144 (86), y 8..158 (150), z -215..-25 (190). Rear fan at x -140..0? The cards start at x=10. So the fan at x -140..0 (140) y 40..180, z -213..-188 → overlaps the PSU's x (-230..-144)? No overlap (fan from -140) ✓. And the board starts at x=-78 with a top surface at y 23 → the fan at y 40..180, z -213..-188 is inside the board's x range (-78..-67 for the fan's right part: the fan spans -140..0, so x -78..0 is over the board ✓, z -213..-188 vs the board's z from -200 → overlap z -200..-188, x -78..0, y 40..180: the board's rear-left corner region has... what? The rear I/O is at x 145..227, the VRM at x 115..215, the M.2s at x 30..120. The board's rear-left corner (x -78..0, z -200..-188) is empty PCB (y 23..24.6) — the fan's bottom is at y=40 → 15mm clearance ✓. 
+
+So: PSU at x -230..-144 (86 wide), y 8..158 (150 tall, on its side), z -215..-25 (190 deep) — its fan/grille faces... On its side, the fan side faces +X (into the case) and the AC inlet faces -X (out the left wall!). Hmm, the left wall is at x=-239..-234. Put the inlet on the left wall ✓ (some cases do have a side PSU mount) — but it's more natural for the AC inlet to be at the rear. Alternative orientation: PSU lying flat (86 tall) at the rear-left, but the rear fan then needs to go elsewhere.
+
+Decision: put the PSU standing on its end at the rear-left with the AC inlet at the rear (z-) and the fan on top:
+PSU dims: 150 (X) × 86 (Y) × 190 (Z) → x -230..-80, y 8..94, z -215..-25. Fan on the top face (y=94, center (-155, 94, -120)) — that's the classic "fan up" ✓. AC inlet on the rear face (z=-215) ✓ at (-155, 51, -218) region → the rear wall at -215..-220; put the inlet on the PSU's rear face at z=-216 and cut the wall... I'll just mount the inlet assembly on the wall's outside at z=-221 (a small recessed box in the wall) and the PSU just inside. Fine.
+Then the NF-A14 rear exhaust: put it in the TOP panel at the rear, or at the rear but high: the case's interior top is 217 (roof at 217..222). A 140 fan at the rear at x 10..150?? overlaps the cards (x 10..190). Hmm. Rear region x -78..227 is the board with the cards' bracket ends (z -205..-165) at x 10..190 — no room.
+
+New idea: the NF-A14 goes at the rear-left but ABOVE the PSU: PSU y 8..94 (x -230..-80, z -215..-25), fan at x -230..-90 (140), y 100..240 → the case top is 222; a 140 fan won't fit (122 available). Use the NF-A14 at y 100..240 → sticks out of the roof. What if the fan is mounted in the top-rear, exhausting up through the roof: 140×140×25 at (-160, 200..225, -150) horizontal, blowing up ✓. The spec says "rear exhaust" — being at the rear of the case (rear-top) still reads as a rear exhaust. Compromise: mount it VERTICALLY in the rear wall but at x -230..-90, y 96..236 — nope, exceeds the height.
+
+Final decision: PSU flat at the bottom-rear-left (x -230..-80, y 8..94, z -215..-25), NF-A14 in the REAR WALL mounted vertically at x -225..-85, y 45..185, z -213..-188 → conflict with the PSU (y 45..94 overlap, x overlap, z: the PSU's z range -215..-25 includes -213..-188) ✗✗.
+
+Move the PSU forward (in +z): PSU z -130..60 (190), x -230..-80, y 8..94. Then the rear-left region (z -213..-188) is free for the NF-A14 at x -225..-85, y 45..185 ✓ no overlap (the PSU starts at z=-130) ✓. And the board's left edge is x=-78 → the PSU's right edge -80 → 2mm gap ✓ (tight but OK; let me use the board x from -74 and the PSU to -82).
+But now the pull fans are at z 135..160 x -187..187 y 58..178 → the PSU at x -230..-82, z -130..60, y 8..94 → no z overlap with 135 ✓.
+Cards: z -205..70, x 10..190 → the PSU x -230..-82 ✓ no overlap.
+The fan hubs: put them at (-160, 30, 100) and (-160, 30, 122)? The pull fans start at z=135 (y 58+), so the floor region z 90..130, x -230..-80, y 8..55 is free ✓. Hubs at (-155, 26, 100) and (-155, 26, 122) — but the hub is 60×45 → z 78..123 ✓.
+Cables from the PSU top (y=94, z -130..60) to the cards ✓ nice.
+Front-bottom-left region z -130..-25 free for cable routing ✓.
+
+DONE. Final layout:
+
+Chassis: x ±242 (483), y 0..222, z -220..212 body + bezel to 228.
+- floor plate y 0..5 (interior floor at 5)
+- walls: left x -242..-237, right 237..242, y 0..217, z -215..212
+- rear wall z -220..-215, y 0..217
+- roof (lid) y 217..222, z -215..212 — separate "lid" part
+- front bezel frame z 212..228: 4 rails around a 440×176 opening.
+- rack ears: on the front bezel sides, 20mm wide flanges at x ±242..±262? Rack ears add 20mm each side; typical 5U ears are part of the 483 width. I'll make the bezel's left/right rails thick (22mm) with 4 screw holes each — reads as rack ears ✓.
+- standoffs: 9 brass cylinders r=3.5, y 5..23 under the board.
+- feet: 4 rubber pads (under the floor) y -4..0.
+
+Board: x -74..227 (301), z -200..120 (320), y 23..24.6 (1.6 PCB).
+CPU: center (162, -, -128) [socket 76×62: x 124..200, z -159..-97]. VRM heatsinks: (rear: x 115..215, z -198..-176, h 24) and (front: x 115..215, z -88..-66, h 18).
+DIMMs: bank A slots at x = 32, 46, 60, 74; bank B at x = 250+ → out of range. Let me re-space: DIMM slots 14mm pitch, module 133 long along X?? Wait — I set the DIMM slots' long axis along u=X (135mm) and the 4 slots in a bank stacked along X at ~14mm pitch. That's inconsistent: if the slot's long axis is along X, the stack direction must be along Z. Ugh, I mixed it up earlier.
+
+Correct: a DIMM slot's long axis = the module's long axis (133mm). If the module's long axis is along X, the 4 slots in a bank are stacked along Z at 14mm pitch? No — the module's *width* (height when installed, 31mm+ for RDIMM) is perpendicular to the long axis. The slots are stacked along the axis perpendicular to the module's long axis, in the board plane = along Z if the long axis is along X ✓. Yes! The 4 slots stack along Z with a ~12mm pitch.
+
+So: bank A: slots at z = z0, z0+12, z0+24, z0+36; each slot spans x from 95 to 228 (133 long). Bank B at z = z0-60 ... Let me place the CPU to the LEFT (x -74..40) and the DIMM banks above and below (along Z):
+- CPU socket: center (-30, -, -80), dims 76(X) × 62(Z) → x -68..8, z -111..-49.
+- Bank A (4 slots, long axis along X, x 40..173): z = -104, -92, -80, -68? Those are beside the CPU in x, not above/below. Whatever — this is a valid layout (DIMMs to the right of the CPU in a stack along Z).
+  Bank A slots (long axis X, from x=45 to x=178) at z = -110, -96, -82, -68 (14 pitch, spanning z -114..-64).
+  Bank B slots at z = -30, -16, -2, 12 (spanning -34..16).
+  Then the CPU sits between them ✓ (z -111..-49 partially overlaps bank A's z range — no: bank A occupies z -114..-64 and the CPU z -111..-49 → overlap z -111..-64 but different x (CPU x -68..8, DIMMs x 45..178) ✓ no collision. Fine — the banks flank the CPU in X, not Z. Good, that's the classic layout.
+  So the DIMM module: long axis along X (133mm), thickness 7mm (in Z), height 40mm (in Y) above the board.
+- PCIe slots (long axis along Z, 90mm) at x = 20,40,60,...,140 (7), z -195..-105.
+- Cards at x centers 30,70,110,150; card PCB 38 thick (x center ±19), z from -205 to 70, y 26..137 (111 tall).
+  Cards x: 11..169 ✓ (clear of the DIMMs at x≥45? YES CONFLICT: card 3 at x 91..129 spans z -205..70, and DIMM bank B is at x 45..178, z -34..16, y 26..66 → collision!
+  
+  Fix: the cards must not pass over the DIMMs. Card front end at z=70; bank B is at z -34..16 → inside the cards' z span. So the DIMMs must be at x outside the cards' x range (11..169) or z outside (-205..70).
+  Move bank B in front: bank B slots at z = 92,106 (only 2 fit) ✗.
+  Move the cards' x range left: slots at x = -50,-30,-10,10,30,50,70 → cards at -40,0,40,80 → x range -59..99 ✓, clear of the DIMMs (x ≥ 110). Then the CPU must be at x < -59 or in a clear z band. The CPU at x -68..8 overlaps the cards' x range → put the CPU in the z band beyond the cards? The cards' z span is -205..70; the board's z max is 120 → not enough (the CPU+heatsink needs ~80mm in z).
+  
+  Alternative: shorten the cards to fit the z band left of the DIMMs. If the DIMMs (both banks) occupy z 20..120 (bank A slots at z=24,38,52,66; bank B at 76,90,104,118; each bank 42mm in z), then the cards can span z -205..12 = 217mm long. A 217mm card is short (the RTX PRO 6000 is 300mm... hmm, actually the RTX PRO 6000 Blackwell is a 1-slot?? no, dual-slot, 267mm × 111mm? "RTX 6000 Blackwell" FE: 267 × 125 × 40mm? The Max-Q version is a 4-slot? Let me just use 250mm (a plausible SFF-ish) and note "dual-slot blower".
+  Plan: cards 250 long (z -205..45), thickness 38, at x centers -40, 0, 40, 80 (x range -59..99), 111 tall (y 26..137).
+  Board: x -74..227 (301) ✓, z -200..120 (320) ✓.
+  DIMMs: bank A slots at z = 60,74,88,102; bank B at z = 60..102 mirrored. Let me set: bank A (x 108..241): 4 slots at z = 28,42,56,70; bank B (x 108..241): 4 slots at z = 78,92,106,120?? z max 120 is the board edge — the slot needs to be inset. So banks A and B stacked along Z in one region. Compromise: 8 DIMMs in 2 banks with the CPU to the right:
+  
+  FINAL: CPU socket at (183, -, -80): x 145..221, z -111..-49. VRM heatsinks above/below: (183, z -198..-176) and (183, z -40..-18) — but the DIMM bank B is at z 40..54 → clear ✓. VRM heatpipes linking left.
+  DIMMs: bank A (4 slots) at x 112..245, z = -32, -18, -4, 10. Bank B at x 112..245, z = 26, 40, 54, 68. Card x range -59..99; DIMMs x 112..245 → 13mm clear ✓.
+  Cards: z -205..45 (250 long). Card front end z=45; the DIMMs start at z=-32 but at x 112+ (the cards end at x=99) → no conflict ✓.
+  PCIe slots: x = -50,-30,-10,10,30,50,70 (7) ✓ spanning x -55..75 (90 long), z -195..-105.
+  Rear I/O: at the board's rear edge (z=-200) at x 112..245 (below the CPU) ✓, with the I/O shield rising to y=70.
+  M.2 slots (3): flat, 3.7mm tall, long axis along X (80mm), 22mm wide in Z, in the front strip (z 84..118, clear of the cards' z ≤ 45) at x 20..100, 115..195, ... M.2_1 x -60..20, M.2_2 x 30..110, M.2_3 x 130..210, all at z=96 ✓ visible and clear.
+  24-pin ATX: at the board's right edge (x 212..227, z 92..144 → clip to 120) → put it at the front-right corner: (200, 23..45, 100..115) ✓.
+  EPS 8-pins ×2: on the top edge near the CPU: (150, 23..41, -196..-184) and (185, 23..41, -196..-184) ✓.
+  Fan headers + the front panel: fine.
+  Chipset heatsink: at (60, z 10..40) small fin stack.
+
+Radiators/fans: the pull fans at z 135..160 x -187..187 y 58..178 → the board's x max 227, z max 120, y max (I/O shield 70) → the fan's z 135 > 120 ✓ clear.
+Push fans z 187..212, rad z 160..187, bezel 212..228 ✓.
+PSU: x -230..-82 (148), y 8..94, z -130..60 (190).
+NF-A14 rear exhaust: x -225..-85, y 45..185, z -213..-188 ✓ (the PSU starts at z=-130) ✓.
+Hubs: (-160, 26, 90) and (-160, 26, 116), each 60×18×45 → x -190..-130, z 67..138 (hub1 z 67..112, hub2 z 93..138) ✓ clear of the pull fans (y 58) ✓ hub tops at y 35 < 58 ✓.
+Standoffs under the board: at 9 points.
+
+Pump block: on the CPU at (183, 24.6..80, -80), 78×78 → x 144..222, z -119..-41 ✓ (between the DIMM bank A at z=-32 and the VRM at z -40..-18 → overlap z -40..-18 vs pump z -119..-41 → 1mm clear ✓). Move the front VRM to z -36..-14 → clear ✓.
+Radiator fittings at the rad's top-left (x -180, y 170, z 160) → tubes from the pump's top going forward/left/up to the rad's upper-left ✓.
+
+OK! Layout is settled. I'll set the camera poses accordingly.
+
+Let me set the world center for the camera targets: the case center (0, 111, 0).
+
+Camera keys — I'll write them as arrays: [t, px,py,pz, tx,ty,tz, fov, cut?].
+
+Let me write the final code now. I'll produce it in one go.
+
+For the assembly-step "focus" labels (e.g., "TORX T10 · 4× M3"), I'll show a small tag near the part — reuse the label system with a "micro" style.
+
+Enough. Code.

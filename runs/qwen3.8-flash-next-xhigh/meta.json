@@ -1,0 +1,29 @@
+{
+  "model": "qwen3.8-flash-next",
+  "mode": "one-shot chat completion, streaming, no tools",
+  "params": {
+    "model": "qwen3.8-flash-next",
+    "max_tokens": 262144,
+    "reasoning_effort": "xhigh"
+  },
+  "started": "2026-12-11T13:23:32+01:00",
+  "ended": "2026-12-11T14:08:55+01:00",
+  "duration_s": 2723.7,
+  "time_to_first_answer_token_s": 1148.1,
+  "finish_reason": "stop",
+  "usage": {
+    "prompt_tokens": 860,
+    "total_tokens": 79987,
+    "completion_tokens": 79127,
+    "completion_tokens_details": {
+      "reasoning_tokens": 36619
+    }
+  },
+  "served_model": "qwen3.8-flash-next",
+  "complete_html": true,
+  "html_documents_in_answer": 1,
+  "answer_chars": 99946,
+  "reasoning_chars": 110024,
+  "provider": "Alibaba Qwen",
+  "engine": "Direct local engine"
+}

@@ -1,0 +1,1516 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#131719">
+<title>Cerebro — Assembly film</title>
+<style>
+:root {
+  color-scheme: dark;
+  --ink: #f2f1ec;
+  --muted: #a6adb0;
+  --accent: #ff8954;
+  --line: #353b3d;
+  --mono: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+}
+* { box-sizing: border-box }
+html, body {
+  margin: 0; width: 100%; height: 100%; background: #131719; color: var(--ink);
+  font-family: Inter, "Helvetica Neue", Arial, sans-serif;
+}
+body { display: grid; grid-template-rows: 74px minmax(0,1fr) 92px; height: 100dvh; min-height: 360px; overflow: hidden }
+button { color: inherit; font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 5px }
+header, footer { position: relative; z-index: 4; padding: 0 clamp(22px,4.5vw,86px); display: flex; align-items: center }
+header { justify-content: space-between; border-bottom: 1px solid var(--line); background: #15191b }
+.brand, .controls, .wordmark, .control, .start, .timebox, .orbit, .kicker { display: flex; align-items: center }
+.brand { gap: 20px }
+.wordmark { gap: 10px; font-size: 23px; font-weight: 650; letter-spacing: -1.3px }
+.mark { width: 29px; height: 32px; color: var(--accent) }
+.edition { padding-left: 21px; border-left: 1px solid #44494a; color: #acb2b4; font-size: 13px }
+.controls { gap: 9px }
+.control { gap: 9px; justify-content: center; height: 36px; border: 1px solid transparent; border-radius: 6px; background: transparent; padding: 0 12px; font-size: 12px; font-weight: 550 }
+.control:hover, .round:hover { background: #2a3032 }
+.control.outline { border-color: #414748 }
+.icon { width: 17px; height: 17px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round }
+#stage { position: relative; overflow: hidden; isolation: isolate; background: radial-gradient(ellipse at 71% 42%,#3b4548 0%,#2b3439 24%,#1d2428 49%,#14191c 76%,#121619 100%) }
+#view { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab }
+#view.dragging { cursor: grabbing }
+.shade { position: absolute; inset: 0 auto 0 0; width: 49%; pointer-events: none; background: linear-gradient(90deg,rgba(18,22,25,.97),rgba(18,22,25,.89) 42%,rgba(18,22,25,.55) 66%,transparent) }
+.copy { position: absolute; z-index: 2; left: clamp(24px,5.2vw,100px); top: 49%; transform: translateY(-50%); width: 32%; max-width: 620px; pointer-events: none }
+.kicker { gap: 10px; font: 600 10px/1.5 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: #ffab80 }
+.kicker::before { content: ""; width: 24px; height: 2px; background: var(--accent); flex-shrink: 0 }
+h1 { margin: 18px 0 15px; font-size: clamp(62px,7vw,144px); font-weight: 550; letter-spacing: -.08em; line-height: .98; text-wrap: balance }
+.hero-title::after { content: ""; display: inline-block; width: .095em; height: .095em; margin-left: .055em; background: var(--accent); border-radius: 1px }
+.description { font-size: clamp(15px,1.15vw,21px); line-height: 1.57; color: #b1b8ba; max-width: 330px; margin: 0; white-space: pre-line }
+.facts { display: flex; margin: 29px 0 31px }
+.fact { display: grid; gap: 6px }
+.fact + .fact { border-left: 1px solid #414749; margin-left: 24px; padding-left: 24px }
+.fact b { font-size: clamp(21px,1.8vw,31px); font-weight: 550; letter-spacing: -.055em }
+.fact b small { font-size: .64em; letter-spacing: -.015em; color: #d9dcda }
+.fact span, .tag small { font: 500 9px/1.2 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: #a6adae }
+.start { gap: 12px; border: 0; border-radius: 5px; background: var(--accent); color: #251b16; font-size: 14px; font-weight: 700; min-height: 47px; padding: 0 21px; pointer-events: auto; box-shadow: 0 3px 20px #0002 }
+.start:hover { background: #ff9e72 }
+.start svg { width: 13px; height: 13px; fill: currentColor }
+.copy.part h1 { font-size: clamp(26px,3vw,65px); letter-spacing: -.055em; line-height: 1.06; margin: 17px 0 16px }
+.copy.part .description { max-width: 445px }
+.final-line { display: block; max-width: 420px; color: #cbd0cf; font-size: clamp(16px,1.45vw,26px); font-weight: 450; letter-spacing: -.025em; line-height: 1.55; margin-top: 22px }
+.orbit { position: absolute; bottom: 22px; right: 4.5vw; gap: 8px; color: #a1aaad; font-size: 11px; pointer-events: none }
+.orbit .icon { width: 15px; height: 15px }
+#callout { position: absolute; inset: 0; pointer-events: none }
+#leader { position: absolute; width: 100%; height: 100%; overflow: visible }
+.tag { position: absolute; display: grid; gap: 5px; padding: 9px 13px 10px; border: 1px solid #66707188; border-left: 2px solid var(--accent); border-radius: 2px; background: #1a2023ed; box-shadow: 0 5px 16px #0002 }
+.tag b { font: 500 11px/1.25 var(--mono); color: #e2e4df }
+.tag small { font-size: 8px; color: #bdc3c4 }
+footer { gap: clamp(20px,3vw,60px); background: #15191b; border-top: 1px solid var(--line) }
+.timebox { gap: 14px; flex-shrink: 0 }
+.round { width: 36px; height: 36px; border: 1px solid #454c4e; border-radius: 50%; background: transparent; display: grid; place-items: center }
+.round .icon { width: 14px; height: 14px }
+.time { font: 500 11px var(--mono); letter-spacing: .02em; white-space: nowrap }
+.time span { color: #8f999d }
+.chapters { display: flex; gap: 9px; flex: 1; min-width: 0 }
+.chapter { padding: 9px 0 3px; background: none; border: 0; min-width: 0; text-align: left; color: #939da0 }
+.chapter.active { color: var(--ink) }
+.track { position: relative; display: block; height: 3px; background: #394144 }
+.fill { display: block; height: 100%; width: 0; background: var(--accent) }
+.chapter.active .track::after { content: ""; position: absolute; left: var(--p,0%); width: 5px; height: 5px; top: -1px; margin-left: -1px; border-radius: 50%; background: var(--accent) }
+.chapter-name { display: block; font-size: 11px; line-height: 1.3; font-weight: 550; margin-top: 10px }
+.chapter:hover .chapter-name { color: #fff }
+.chapter:nth-child(1) { flex: 34 }
+.chapter:nth-child(2) { flex: 57.4 }
+.chapter:nth-child(3) { flex: 10.6; min-width: 74px }
+[hidden] { display: none !important }
+.symbols { position: absolute; width: 0; height: 0; overflow: hidden }
+@media (min-width:761px) and (max-height:620px) {
+  body { grid-template-rows: 52px minmax(0,1fr) 63px }
+  .facts { margin: 14px 0 16px }
+  h1 { font-size: clamp(48px,6.3vw,87px); margin: 9px 0 }
+  .start { min-height: 37px }
+  .orbit { bottom: 12px }
+}
+@media (max-width:760px) {
+  body { grid-template-rows: 56px minmax(0,1fr) 78px }
+  header, footer { padding: 0 19px }
+  .brand { gap: 11px }
+  .wordmark { font-size: 20px; gap: 7px }
+  .mark { width: 23px }
+  .edition { padding-left: 11px; font-size: 11px }
+  .controls { gap: 4px }
+  .control { padding: 0 8px; height: 32px }
+  .control span { display: none }
+  .copy { left: 6%; top: 5%; width: 88%; transform: none }
+  .kicker { font-size: 9px }
+  h1 { font-size: clamp(44px,9vw,67px); margin: 10px 0 7px }
+  .description { font-size: 14px; max-width: 380px }
+  .facts { display: none }
+  .start { min-height: 38px; margin-top: 14px; font-size: 12px; padding: 0 15px }
+  .copy.part h1 { font-size: clamp(24px,5.5vw,38px); margin: 10px 0 7px; max-width: 520px }
+  .copy.part .description { font-size: 13px }
+  .shade { width: 100%; height: 50%; background: linear-gradient(#151a1ef0,#151a1e99 63%,transparent) }
+  .orbit { bottom: 11px; right: 19px; font-size: 10px }
+  #callout { display: none }
+  .final-line { font-size: 16px; margin-top: 12px }
+  .timebox { gap: 7px }
+  .time span { display: none }
+  .round { width: 29px; height: 29px }
+  footer { gap: 15px }
+  .chapters { gap: 6px }
+  .chapter:nth-child(n) { min-width: 0; flex: 1 }
+  .chapter-name { font-size: 10px }
+}
+</style>
+</head>
+<body>
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+  <symbol id="i-sound" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></symbol>
+  <symbol id="i-mute" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16.5 9l5 6m0-6-5 6"/></symbol>
+  <symbol id="i-replay" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="m7 4 14 8-14 8z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="4"/></symbol>
+  <symbol id="i-orbit" viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="10" ry="5" transform="rotate(-27 12 12)"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/></symbol>
+</defs></svg>
+
+<header>
+  <div class="brand">
+    <div class="wordmark">
+      <svg class="mark" viewBox="0 0 32 34" fill="none" aria-hidden="true"><path d="m3 9 13-7 13 7-13 7z" fill="currentColor"/><path d="m3 15 13 7 13-7M3 22l13 7 13-7" stroke="currentColor" stroke-width="3.3" stroke-linejoin="round"/></svg>
+      Cerebro
+    </div>
+    <span class="edition">Assembly film</span>
+  </div>
+  <nav class="controls" aria-label="Film controls">
+    <button class="control" id="sound" aria-label="Mute sound" aria-pressed="false"><svg class="icon"><use href="#i-sound"/></svg><span>Sound on</span></button>
+    <button class="control outline" id="replay" aria-label="Replay film"><svg class="icon"><use href="#i-replay"/></svg><span>Replay</span></button>
+  </nav>
+</header>
+
+<main id="stage">
+  <canvas id="view" aria-label="Interactive 3D model of Cerebro. Drag to orbit and scroll to zoom."></canvas>
+  <div class="shade"></div>
+  <div id="callout" hidden>
+    <svg id="leader" aria-hidden="true"><path fill="none" stroke="#bec5c4" stroke-opacity=".65"/><circle r="4.3" fill="#232a2c" stroke="#ff9a68" stroke-width="1.5"/></svg>
+    <div class="tag"><small>GPU array</small><b>4× RTX PRO 6000</b></div>
+  </div>
+  <section class="copy" id="copy">
+    <div id="copyInner">
+      <div class="kicker" id="kicker">Hardware assembly</div>
+      <h1 id="title" class="hero-title">Cerebro</h1>
+      <p class="description" id="desc">A four-GPU AI server, from bare chassis to first boot.</p>
+      <div id="intro">
+        <div class="facts">
+          <div class="fact"><b>384 <small>GB</small></b><span>GPU memory</span></div>
+          <div class="fact"><b>256 <small>GB</small></b><span>ECC memory</span></div>
+        </div>
+        <button id="start" class="start"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3 1 11 7-11 7z"/></svg>Click to start</button>
+      </div>
+    </div>
+  </section>
+  <div class="orbit"><svg class="icon"><use href="#i-orbit"/></svg>Drag to orbit</div>
+</main>
+
+<footer>
+  <div class="timebox">
+    <button class="round" id="play" aria-label="Play film"><svg class="icon"><use href="#i-play"/></svg></button>
+    <div class="time"><output id="time">00:00</output><span> / 01:42</span></div>
+  </div>
+  <nav class="chapters" aria-label="Film chapters">
+    <button class="chapter active" data-time="0"><span class="track"><span class="fill"></span></span><span class="chapter-name">Presentation</span></button>
+    <button class="chapter" data-time="34"><span class="track"><span class="fill"></span></span><span class="chapter-name">Assembly</span></button>
+    <button class="chapter" data-time="91.4"><span class="track"><span class="fill"></span></span><span class="chapter-name">First boot</span></button>
+  </nav>
+</footer>
+
+<script>
+"use strict";
+
+// Geometry uses decimeters. The rack face points toward positive Z.
+const $ = s => document.querySelector(s);
+const PI = Math.PI, TAU = 2*PI;
+const X=[1,0,0], Y=[0,1,0], Z=[0,0,1], NX=[-1,0,0], NZ=[0,0,-1], ZERO=[0,0,0], UP=Y;
+const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
+const mix=(a,b,t)=>a+(b-a)*t;
+const ease=x=>(x=clamp(x),x*x*(3-2*x));
+const ramp=(t,a,b)=>ease((t-a)/(b-a));
+const add=(a,b)=>a.map((x,i)=>x+b[i]);
+const sub=(a,b)=>a.map((x,i)=>x-b[i]);
+const mulv=(a,k)=>a.map(x=>x*k);
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const unit=a=>mulv(a,1/(Math.hypot(...a)||1));
+const vmix=(a,b,t)=>a.map((x,i)=>mix(x,b[i],t));
+
+function pose(p=ZERO,r=ZERO) {
+  const [a,b,c]=r,A=Math.cos(a),B=Math.cos(b),C=Math.cos(c);
+  const s=Math.sin(a),t=Math.sin(b),u=Math.sin(c);
+  return new Float32Array([
+    B*C+t*s*u,A*u,-t*C+B*s*u,0,
+    -B*u+t*s*C,A*C,t*u+B*s*C,0,
+    t*A,-s,B*A,0,...p,1
+  ]);
+}
+function mm(a,b) {
+  const o=new Float32Array(16);
+  for(let j=0;j<4;j++) for(let i=0;i<4;i++)
+    o[4*j+i]=a[i]*b[4*j]+a[4+i]*b[4*j+1]+a[8+i]*b[4*j+2]+a[12+i]*b[4*j+3];
+  return o;
+}
+function point(m,p) {
+  const [x,y,z]=p;
+  return [0,1,2,3].map(i=>m[i]*x+m[4+i]*y+m[8+i]*z+m[12+i]);
+}
+function view(eye,at) {
+  const z=unit(sub(eye,at)),x=unit(cross(UP,z)),y=cross(z,x);
+  return new Float32Array([x[0],y[0],z[0],0,x[1],y[1],z[1],0,x[2],y[2],z[2],0,-dot(x,eye),-dot(y,eye),-dot(z,eye),1]);
+}
+function ortho(r) {
+  const n=.1,f=36;
+  return new Float32Array([1/r,0,0,0,0,1/r,0,0,0,0,-2/(f-n),0,0,0,-(f+n)/(f-n),1]);
+}
+function perspective(k,aspect,cx,cy) {
+  const n=.018,f=100;
+  return new Float32Array([1/(k*aspect),0,0,0,0,1/k,0,0,1-2*cx,2*cy-1,-(f+n)/(f-n),-1,0,0,-2*f*n/(f-n),0]);
+}
+function corners(lo,hi) {
+  const out=[];
+  for(let i=0;i<8;i++) out.push(lo.map((v,j)=>i&(1<<j)?hi[j]:v));
+  return out;
+}
+let seed=17327;
+function random() {
+  seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+  return seed/4294967296;
+}
+
+const material=(hex,m=.2,r=.45,k=0)=>[...hex.match(/../g).map(v=>parseInt(v,16)/255),m,r,k];
+const shell=material("515b61",.74,.34), edge=material("828c91",.85,.29);
+const graphite=material("333a3e",.65,.35), iron=material("252c30",.60,.39);
+const black=material("1a2022",.15,.49), rubber=material("202324",.03,.82);
+const alloy=material("abb4b6",.88,.27), tin=material("82898a",.8,.29);
+const pcb=material("23443c",.36,.51), boardBlack=material("263633",.4,.48);
+const chip=material("22282a",.17,.54), gold=material("c9a15b",.73,.32);
+const copper=material("ab7151",.71,.32), orange=material("e28652",.22,.42);
+const white=material("d6dcda",.2,.46), ink=material("30383b",.12,.52);
+const blue=material("497998",.22,.45), pad=material("59483f",.06,.74);
+const grille=material("444e53",.70,.40,1), fineGrille=material("697176",.72,.38,8);
+const braid=material("33393b",.18,.73,3);
+const led=material("79e5bb",.14,.28,5), activity=material("ff9c55",.18,.3,6);
+
+// A single locally drawn atlas supplies the silkscreen and product markings.
+const atlas=document.createElement("canvas");
+atlas.width=atlas.height=2048;
+const pen=atlas.getContext("2d"),typeCache=new Map();
+function glyph(text) {
+  if(typeCache.has(text)) return typeCache.get(text);
+  const i=typeCache.size,x=(i%4)*512,y=Math.floor(i/4)*64;
+  pen.font="bold 44px Arial, sans-serif";
+  pen.textBaseline="middle";
+  pen.fillStyle="#fff";
+  const w=Math.min(508,Math.ceil(pen.measureText(text).width)+6);
+  pen.fillText(text,x+3,y+33,w-6);
+  const g={ratio:w/64,uv:[
+    [x/2048,1-(y+64)/2048],[(x+w)/2048,1-(y+64)/2048],
+    [(x+w)/2048,1-y/2048],[x/2048,1-y/2048]
+  ]};
+  typeCache.set(text,g);
+  return g;
+}
+
+const geos=[];
+class Geometry {
+  constructor() {
+    this.v=[]; this.i=[];
+    this.lo=[Infinity,Infinity,Infinity]; this.hi=[-Infinity,-Infinity,-Infinity];
+    geos.push(this);
+  }
+  vertex(p,n,uv,m) {
+    const i=this.v.length/14;
+    this.v.push(...p,...n,...uv,...m);
+    for(let k=0;k<3;k++) {
+      this.lo[k]=Math.min(this.lo[k],p[k]);
+      this.hi[k]=Math.max(this.hi[k],p[k]);
+    }
+    return i;
+  }
+  face(points,n,m,uv) {
+    const start=this.v.length/14;
+    for(let i=0;i<points.length;i++) this.vertex(points[i],n,uv?uv[i]:[0,0],m);
+    for(let i=1;i<points.length-1;i++) this.i.push(start,start+i,start+i+1);
+  }
+  finish() {
+    this.v=new Float32Array(this.v);
+    this.i=new Uint32Array(this.i);
+    this.corners=corners(this.lo,this.hi);
+  }
+}
+function quad(g,p,u,v,w,h,m,uv) {
+  const a=mulv(u,w/2),b=mulv(v,h/2);
+  g.face([sub(sub(p,a),b),sub(add(p,a),b),add(add(p,a),b),add(sub(p,a),b)],
+    unit(cross(u,v)),m,uv||[[0,0],[w,0],[w,h],[0,h]]);
+}
+function label(g,s,p,u,v,h,m=white,maxW=10) {
+  const l=glyph(s);
+  quad(g,p,u,v,Math.min(maxW,l.ratio*h),h,[...m.slice(0,5),2],l.uv);
+}
+function box(g,p,d,m,b=0) {
+  const h=d.map(v=>v/2),axes=[X,Y,Z];
+  b=Math.min(b,...h.map(v=>v*.8));
+  const q=(a,u,v,i,j,k)=>add(p,add(mulv(axes[a],i),add(mulv(axes[u],j),mulv(axes[v],k))));
+  for(let a=0;a<3;a++) {
+    const u=(a+1)%3,v=(a+2)%3;
+    for(const s of [-1,1])
+      quad(g,add(p,mulv(axes[a],s*h[a])),axes[u],mulv(axes[v],s),2*(h[u]-b),2*(h[v]-b),m);
+    if(!b) continue;
+    for(const s of [-1,1]) for(const t of [-1,1]) {
+      const e=h[a]-b,A=s*h[u],B=t*(h[v]-b),C=s*(h[u]-b),D=t*h[v];
+      g.face([q(a,u,v,-e,A,B),q(a,u,v,e,A,B),q(a,u,v,e,C,D),q(a,u,v,-e,C,D)],
+        unit(add(mulv(axes[u],s),mulv(axes[v],t))),m);
+    }
+  }
+  if(b) for(const x of [-1,1]) for(const y of [-1,1]) for(const z of [-1,1]) {
+    const s=[x,y,z];
+    g.face([0,1,2].map(a=>p.map((t,i)=>t+s[i]*(h[i]-(i===a?0:b)))),unit(s),m);
+  }
+}
+function basis(n) {
+  const a=unit(cross(Math.abs(n[1])<.85?Y:Z,n));
+  return [a,cross(n,a)];
+}
+function cylinder(g,a,b,r,m,seg=16,r2=r) {
+  const n=unit(sub(b,a)),[u,v]=basis(n),base=g.v.length/14,ca=[],cb=[];
+  for(let i=0;i<=seg;i++) {
+    const t=TAU*i/seg,f=add(mulv(u,Math.cos(t)),mulv(v,Math.sin(t)));
+    const p=add(a,mulv(f,r)),q=add(b,mulv(f,r2));
+    g.vertex(p,f,[i/seg,0],m); g.vertex(q,f,[i/seg,1],m);
+    if(i<seg) {
+      ca.push(p); cb.push(q);
+      const j=base+2*i;
+      g.i.push(j,j+2,j+1,j+1,j+2,j+3);
+    }
+  }
+  g.face(ca,mulv(n,-1),m); g.face(cb,n,m);
+}
+function disk(g,p,n,r,h,m,seg=20) { cylinder(g,p,add(p,mulv(n,h)),r,m,seg) }
+function screw(g,p,n,r=.043) {
+  disk(g,p,n,r,.014,tin,10);
+  const q=add(p,mulv(n,.015)),[u,v]=basis(n);
+  quad(g,q,u,v,r*1.27,r*.23,ink); quad(g,q,u,v,r*.24,r*1.19,ink);
+}
+function curve(points,t) {
+  const f=clamp(t)*(points.length-1),i=Math.min(points.length-2,Math.floor(f)),u=f-i;
+  const p0=points[Math.max(0,i-1)],p1=points[i],p2=points[i+1],p3=points[Math.min(points.length-1,i+2)];
+  return p1.map((b,k)=>.5*(2*b+(-p0[k]+p2[k])*u+
+    (2*p0[k]-5*b+4*p2[k]-p3[k])*u*u+(-p0[k]+3*b-3*p2[k]+p3[k])*u*u*u));
+}
+function hose(g,points,r,m,steps=32,sides=9) {
+  let last=null;
+  const start=g.v.length/14;
+  for(let j=0;j<=steps;j++) {
+    const t=j/steps,p=curve(points,t);
+    const n=unit(sub(curve(points,t+.001),curve(points,t-.001)));
+    const u=last?unit(sub(last,mulv(n,dot(last,n)))):basis(n)[0],v=cross(n,u);
+    last=u;
+    for(let k=0;k<=sides;k++) {
+      const a=TAU*k/sides,d=add(mulv(u,Math.cos(a)),mulv(v,Math.sin(a)));
+      g.vertex(add(p,mulv(d,r)),d,[k/sides,t],m);
+      if(j<steps&&k<sides) {
+        const i=start+j*(sides+1)+k;
+        g.i.push(i,i+1,i+sides+1,i+1,i+sides+2,i+sides+1);
+      }
+    }
+  }
+}
+function stripe(g,a,b,w,m) {
+  const side=mulv(unit(cross(UP,sub(b,a))),w/2);
+  g.face([add(a,side),add(b,side),sub(b,side),sub(a,side)],UP,m);
+}
+function geom(build) { const g=new Geometry(); build(g); return g }
+const nodes=[];
+function part(mesh,cat,home,start=-100,duration=1,opt={}) {
+  const p={mesh,cat,home,start,duration,rot:ZERO,from:[0,1.55,0],tilt:ZERO,...opt};
+  nodes.push(p); return p;
+}
+function child(parent,mesh,home,rot=ZERO,type="fixed",extra={}) {
+  return part(mesh,parent.cat,home,-100,1,{parent,rot,type,...extra});
+}
+
+const boardHome=[-.54,.30,-.85],socket=[.87,.11,-.07];
+const cpu=[.33,.463,-.92],pump=[.33,.71,-.92];
+const holes=[];
+for(const x of [-1.43,-.10,1.43]) for(const z of [-1.48,.06,1.48]) holes.push([x,0,z]);
+const slotX=i=>-1.355+i*.207;
+const ramZ=i=>i<4?-1.08+i*.128:.47+(i-4)*.128;
+
+// Chassis, folded rails, rack ears, front I/O, and removable lid.
+part(geom(g=>{
+  box(g,[0,.08,0],[4.43,.14,5.46],shell,.033);
+  for(const side of [-1,1]) {
+    const x=side*2.174;
+    box(g,[x,1.12,-.79],[.073,2.13,3.83],shell,.018);
+    box(g,[x,.28,1.91],[.073,.50,1.57],shell,.012);
+    box(g,[x,1.94,1.91],[.073,.53,1.57],shell,.012);
+    quad(g,[x,1.102,1.91],mulv(Z,-side),Y,1.57,1.15,grille);
+    box(g,[side*2.138,2.215,-.01],[.15,.06,5.38],edge,.012);
+    box(g,[side*2.10,.19,.02],[.13,.14,5.29],iron,.018);
+    for(const z of [-2.46,-1.47,-.37,.78,2.42]) {
+      screw(g,[x+side*.038,.27,z],mulv(X,side),.038);
+      screw(g,[side*2.13,2.247,z],Y,.03);
+    }
+    for(const y of [.60,1.59]) box(g,[x+side*.041,y,-.76],[.016,.031,3.14],graphite,.006);
+    box(g,[side*2.29,1.14,2.73],[.28,2.25,.092],graphite,.036);
+    for(const y of [.26,.52,1.76,2.00]) {
+      box(g,[side*2.305,y,2.78],[.146,.083,.012],black,.02);
+      box(g,[side*2.305,y+.015,2.79],[.084,.014,.006],edge);
+    }
+    box(g,[side*2.02,1.12,2.69],[.35,2.16,.19],graphite,.038);
+    for(const y of [.47,1.78]) box(g,[side*2.02,y,2.81],[.22,.21,.15],iron,.042);
+    hose(g,[[side*2.02,.47,2.81],[side*2.02,.47,3.00],[side*2.02,.59,3.10],
+      [side*2.02,1.65,3.10],[side*2.02,1.78,3.0],[side*2.02,1.78,2.81]],.067,graphite,30,12);
+  }
+  box(g,[0,.20,2.695],[4.10,.33,.15],graphite,.037);
+  box(g,[0,2.028,2.695],[4.12,.39,.16],graphite,.038);
+  quad(g,[0,1.09,2.713],X,Y,3.82,1.53,grille);
+  for(const x of [-1.89,1.89]) box(g,[x,1.11,2.728],[.041,1.55,.05],edge,.009);
+  for(const y of [.342,1.845]) box(g,[0,y,2.74],[3.79,.035,.04],tin,.009);
+  label(g,"C E R E B R O",[-1.28,2.03,2.780],X,Y,.151,white,.90);
+  label(g,"SilverStone   RM52",[-1.34,.192,2.774],X,Y,.095,white,.79);
+  for(const x of [.79,1.03]) {
+    box(g,[x,2.055,2.781],[.177,.079,.014],edge,.006);
+    box(g,[x,2.054,2.792],[.148,.051,.011],black);
+    box(g,[x,2.046,2.799],[.119,.012,.008],blue);
+  }
+  disk(g,[1.62,2.036,2.775],Z,.106,.019,tin,32);
+  disk(g,[1.62,2.036,2.796],Z,.083,.009,black,32);
+  disk(g,[1.62,2.036,2.808],Z,.024,.004,led,16);
+  for(let i=0;i<3;i++) disk(g,[1.16+i*.095,.19,2.778],Z,.021,.005,i===2?activity:led,12);
+  box(g,[0,2.12,-2.682],[4.39,.24,.085],shell,.018);
+  box(g,[0,.235,-2.682],[4.39,.27,.09],shell,.018);
+  for(const x of [-2.12,-.37,1.035,2.105]) box(g,[x,1.20,-2.68],[.085,1.77,.075],shell,.012);
+  box(g,[-1.24,1.81,-2.68],[1.73,.45,.08],graphite,.017);
+  for(let i=0;i<9;i++) box(g,[-1.968+i*.207,.94,-2.68],[.026,1.21,.062],edge,.006);
+  box(g,[.32,.72,-2.68],[1.32,.12,.068],iron,.008);
+  for(const p of holes) {
+    const x=boardHome[0]+p[0],z=boardHome[2]+p[2];
+    cylinder(g,[x,.15,z],[x,.264,z],.05,gold,6);
+  }
+  for(const x of [-1.75,1.76]) for(const z of [-2.11,2.11]) box(g,[x,-.024,z],[.43,.073,.43],rubber,.03);
+  for(const x of [-1.3,-.6,.6,1.3]) box(g,[x,.166,.13],[.05,.026,4.69],edge,.009);
+}),0,ZERO);
+
+const lid=part(geom(g=>{
+  box(g,[0,0,0],[4.44,.083,5.43],shell,.028);
+  for(const x of [-2.15,2.15]) {
+    box(g,[x,-.052,0],[.075,.114,5.36],graphite,.014);
+    for(const z of [-2.44,-.7,1.15,2.44]) screw(g,[x,.044,z],Y,.039);
+  }
+  for(const x of [-1.51,1.51]) {
+    box(g,[x,.043,-.19],[.048,.025,3.59],edge,.010);
+    box(g,[x+.032,.045,-.19],[.015,.009,3.57],graphite);
+  }
+  label(g,"Cerebro",[-1.42,.046,2.02],X,NZ,.205,white,.80);
+  label(g,"SilverStone  /  RM52",[-1.42,.047,2.22],X,NZ,.078,white,.89);
+}),0,[0,2.274,0],-100,1,{type:"lid"});
+
+// WRX90 board and the hinged sTR5 retention frame.
+const mainboard=part(geom(g=>{
+  box(g,ZERO,[3.12,.062,3.29],boardBlack,.024);
+  for(let i=0;i<118;i++) {
+    const x=random()*2.9-1.45,z=random()*3.04-1.52,l=.07+random()*.33,s=random()>.5?1:-1;
+    const a=[x,.033,z],b=[x+.035,.033,z+.034*s],c=[Math.min(1.51,x+l),.033,z+.034*s];
+    stripe(g,a,b,.006,pcb); stripe(g,b,c,.006,pcb);
+  }
+  for(let i=0;i<93;i++) {
+    const x=random()*2.90-1.45,z=random()*3.0-1.48;
+    box(g,[x,.053,z],[.035+random()*.075,.029,.028+random()*.047],i%4?chip:tin);
+  }
+  for(const p of holes) {
+    disk(g,[p[0],.033,p[2]],Y,.058,.005,gold,14);
+    disk(g,[p[0],.040,p[2]],Y,.027,.004,black,10);
+  }
+  for(let i=0;i<7;i++) {
+    const x=slotX(i),z=-.76;
+    box(g,[x,.077,z],[.096,.09,.97],graphite,.009);
+    for(const s of [-1,1]) box(g,[x+s*.040,.129,z],[.018,.032,.95],alloy,.004);
+    box(g,[x,.127,z],[.043,.010,.895],black);
+    box(g,[x,.14,-1.02],[.054,.027,.029],graphite);
+    box(g,[x,.118,-.245],[.10,.086,.084],i%2?graphite:tin,.012);
+    label(g,"PCIEX16_"+(i+1),[x+.074,.035,-.66],NZ,NX,.035,white,.48);
+  }
+  const [cx,,cz]=socket;
+  box(g,[cx,.072,cz],[.82,.095,.99],graphite,.026);
+  box(g,[cx,.133,cz],[.69,.035,.83],alloy,.014);
+  box(g,[cx,.154,cz],[.585,.01,.737],gold,.008);
+  for(let i=0;i<27;i++) box(g,[cx-.266+i*.0205,.162,cz],[.005,.005,.68],copper);
+  for(let i=0;i<8;i++) {
+    const z=ramZ(i);
+    box(g,[.87,.080,z],[1.35,.098,.064],i%2?graphite:black,.007);
+    box(g,[.87,.132,z],[1.24,.009,.025],black);
+    for(const s of [-1,1]) box(g,[.87+s*.654,.122,z],[.058,.12,.079],i%2?tin:white,.008);
+  }
+  for(let i=0;i<6;i++) {
+    const x=i*.248;
+    box(g,[x,.194,-1.495],[.221,.275,.25],tin,.013);
+    for(let j=0;j<2;j++) {
+      box(g,[x,.141+j*.107,-1.628],[.174,.079,.026],black,.006);
+      box(g,[x,.134+j*.107,-1.644],[.139,.015,.008],i%2?blue:graphite);
+    }
+  }
+  box(g,[.78,.11,-1.279],[1.34,.14,.194],graphite,.018);
+  for(let i=0;i<33;i++) box(g,[.15+i*.040,.218,-1.279],[.015,.13,.205],edge,.003);
+  box(g,[-.10,.116,.30],[.21,.14,1.59],graphite,.017);
+  for(let i=0;i<26;i++) box(g,[-.10,.205,-.43+i*.058],[.211,.069,.023],tin);
+  box(g,[-1.01,.108,1.17],[.78,.13,.50],graphite,.021);
+  for(let i=0;i<15;i++) box(g,[-1.35+.049*i,.19,1.17],[.019,.087,.48],edge);
+  label(g,"ASUS",[-.43,.037,1.21],X,NZ,.154,white,.52);
+  label(g,"Pro WS WRX90E-SAGE SE",[.51,.037,1.18],X,NZ,.107,white,1.36);
+  box(g,[.57,.14,1.52],[.71,.19,.16],black,.008);
+  for(let i=0;i<12;i++) for(let j=0;j<2;j++) box(g,[.254+i*.057,.238,1.48+j*.065],[.034,.009,.036],tin);
+  for(let i=0;i<13;i++) disk(g,[-.29,.033,-1.30+i*.17],Y,.042,.12,i%3?tin:graphite,12);
+  for(const x of [-1.17,-.67,-.37]) {
+    box(g,[x,.072,.10],[.248,.075,.079],black,.006);
+    disk(g,[x,.035,.91],Y,.040,.066,gold,6);
+  }
+}),1,boardHome,38.44,2.13,{from:[-.16,2.13,.38],tilt:[-.07,.065,.028]});
+
+child(mainboard,geom(g=>{
+  for(const x of [-.358,.358]) box(g,[x,0,.455],[.094,.045,.91],alloy,.013);
+  for(const z of [.049,.865]) box(g,[0,.003,z],[.72,.05,.106],alloy,.013);
+  for(const x of [-.27,.27]) screw(g,[x,.031,.87],Y,.035);
+}),[socket[0],.181,socket[2]-.455],ZERO,"retainer");
+const boltMesh=geom(g=>{
+  cylinder(g,[0,-.055,0],ZERO,.019,iron,10); screw(g,ZERO,Y,.050);
+});
+holes.forEach((v,i)=>child(mainboard,boltMesh,[v[0],.043,v[2]],ZERO,"bolt",{at:40.45+i*.152}));
+
+part(geom(g=>{
+  box(g,[0,.018,0],[.614,.039,.778],pcb,.023);
+  box(g,[0,.042,0],[.622,.021,.787],orange,.022);
+  box(g,[0,.073,0],[.557,.067,.719],alloy,.029);
+  for(const x of [-.292,.292]) for(let i=0;i<5;i++) box(g,[x,.034,-.25+i*.12],[.032,.024,.054],gold,.006);
+  label(g,"AMD RYZEN",[0,.108,-.106],X,NZ,.091,ink,.467);
+  label(g,"THREADRIPPER PRO",[0,.108,.016],X,NZ,.044,ink,.48);
+  label(g,"9965WX",[0,.108,.138],X,NZ,.061,ink,.33);
+}),2,cpu,43.32,1.65,{from:[0,1.18,.05],show:[0,.25,0],showRot:[.06,0,-.045]});
+
+const ramMesh=geom(g=>{
+  box(g,[0,.179,0],[1.29,.332,.034],pcb,.009);
+  box(g,[-.356,.015,0],[.565,.054,.032],gold);
+  box(g,[.324,.015,0],[.634,.054,.032],gold);
+  for(let i=0;i<62;i++) box(g,[-.624+i*.0203,.015,.018],[.006,.040,.003],boardBlack);
+  for(const s of [-1,1]) {
+    for(let i=0;i<9;i++) box(g,[-.559+i*.139,.181,s*.031],[.106,.151,.034],chip,.007);
+    box(g,[.19,.202,s*.052],[.44,.114,.008],white,.002);
+  }
+  label(g,"32 GB  DDR5  ECC",[.19,.205,.057],X,Y,.045,ink,.412);
+  for(let i=0;i<16;i++) box(g,[-.55+i*.073,.29,.020],[.026,.025,.013],tin);
+});
+for(let i=0;i<8;i++)
+  part(ramMesh,3,[.33,.411,boardHome[2]+ramZ(i)],46.48+i*.53,1.04,{
+    from:[0,1.30,0],show:[(i-3.5)*.043,.27+(7-i)*.077,(i-3.5)*.223]
+  });
+
+const driveNames=["990 PRO","990","T705"];
+const ssdScrew=geom(g=>screw(g,ZERO,Y,.027));
+for(let i=0;i<3;i++) {
+  const drive=part(geom(g=>{
+    box(g,[0,0,0],[.218,.023,.803],boardBlack,.013);
+    box(g,[0,.016,-.391],[.188,.013,.067],gold);
+    for(let k=0;k<12;k++) box(g,[-.085+k*.015,.025,-.393],[.004,.003,.052],ink);
+    for(let k=0;k<3;k++) box(g,[0,.029,-.20+k*.201],[.183,.039,.162],chip,.008);
+    box(g,[0,.052,.022],[.208,.013,.64],i===2?graphite:black,.006);
+    box(g,[-.085,.06,.025],[.013,.003,.57],i===2?gold:orange);
+    label(g,i===2?"crucial":"SAMSUNG",[-.045,.061,.03],NZ,NX,.035,white,.43);
+    label(g,driveNames[i],[.018,.061,.035],NZ,NX,.076,white,.49);
+    label(g,["1 TB","2 TB","4 TB"][i],[.075,.061,.02],NZ,NX,.026,white,.21);
+    disk(g,[0,.013,.364],Y,.034,.005,gold,14);
+    disk(g,[0,.019,.364],Y,.017,.007,black,10);
+  }),7,[boardHome[0]+[-1.17,-.67,-.37][i],.397,-.345],52.25+i*1.17,1.31,{
+    from:[0,.77,.24],tilt:[-.35,0,0],show:[(i-1)*.321,.32+(2-i)*.035,(i-1)*.097]
+  });
+  child(drive,ssdScrew,[0,.027,.364],ZERO,"bolt",{at:53.55+i*1.17});
+}
+
+// Open fan housings have separate stators and independently animated impellers.
+function fanFrame(s) {
+  return geom(g=>{
+    const n=48,r=s*.463,h=s*.103;
+    const P=(t,l,z)=>[Math.cos(t)*l,Math.sin(t)*l,z];
+    const R=t=>Math.min(s*.655,s*.498/Math.max(Math.abs(Math.cos(t)),Math.abs(Math.sin(t))));
+    for(let i=0;i<n;i++) {
+      const a=i*TAU/n,b=(i+1)*TAU/n,mid=(a+b)/2;
+      for(const sign of [-1,1])
+        g.face([P(a,r,sign*h),P(b,r,sign*h),P(b,R(b),sign*h),P(a,R(a),sign*h)],mulv(Z,sign),graphite);
+      g.face([P(a,r,-h),P(b,r,-h),P(b,r,h),P(a,r,h)],[-Math.cos(mid),-Math.sin(mid),0],black);
+      g.face([P(a,R(a),-h),P(b,R(b),-h),P(b,R(b),h),P(a,R(a),h)],[Math.cos(mid),Math.sin(mid),0],rubber);
+    }
+    for(const x of [-1,1]) for(const y of [-1,1]) {
+      box(g,[x*s*.415,y*s*.415,h*.79],[s*.153,s*.154,s*.079],pad,s*.028);
+      screw(g,[x*s*.420,y*s*.420,h*1.20],Z,s*.034);
+    }
+    for(let i=0;i<11;i++) {
+      const a=i*TAU/11;
+      g.face([P(a,.16*s,-h*.8),P(a+.20,.46*s,-h*.8),P(a+.265,.46*s,-h*.8),P(a+.22,.16*s,-h*.8)],Z,iron);
+    }
+  });
+}
+function rotor(r,blower=false) {
+  return geom(g=>{
+    const blades=blower?40:7;
+    if(blower) disk(g,[0,0,-.017],Z,r,.013,black,48);
+    for(let k=0;k<blades;k++) {
+      const angle=k*TAU/blades;
+      const blade=(u,v)=>{
+        const radius=r*mix(blower?.45:.27,.983,u);
+        const ang=angle-(blower?.31:.58)*u+(v-.5)*(blower?.074:.50+.17*u);
+        return [radius*Math.cos(ang),radius*Math.sin(ang),
+          .013+(blower?.012:.057)*(v-.5)*(1-.4*u)+.014*Math.sin(PI*u)];
+      };
+      for(let j=0;j<6;j++) {
+        const a=blade(j/6,0),b=blade((j+1)/6,0),c=blade((j+1)/6,1),d=blade(j/6,1);
+        g.face([a,b,c,d],unit(cross(sub(b,a),sub(d,a))),blower?(k%3?graphite:tin):graphite);
+      }
+    }
+    disk(g,[0,0,-.024],Z,r*(blower?.46:.32),.077,iron,32);
+    disk(g,[0,0,.055],Z,r*(blower?.31:.235),.007,graphite,28);
+    label(g,blower?"NVIDIA":"NOCTUA",[0,0,.065],X,Y,r*(blower?.157:.113),white,r*.44);
+  });
+}
+const frame120=fanFrame(1.195),rotor120=rotor(.537);
+const frame140=fanFrame(1.385),rotor140=rotor(.625);
+
+part(geom(g=>{
+  for(const x of [-1.875,1.875]) box(g,[x,0,0],[.149,1.225,.285],graphite,.041);
+  for(const y of [-.59,.59]) box(g,[0,y,0],[3.75,.074,.29],iron,.014);
+  for(let i=0;i<98;i++) box(g,[-1.79+i*.0369,0,0],[.014,1.11,.204],i%4?graphite:tin,.002);
+  for(let i=0;i<10;i++) box(g,[0,-.50+i*.11,0],[3.58,.018,.225],iron,.003);
+  for(const x of [1.32,1.63]) cylinder(g,[x,.431,-.107],[x,.431,-.235],.09,edge,16);
+  label(g,"SilverStone",[0,.63,0],X,NZ,.11,white,.74);
+}),5,[0,1.20,2.139],57.06,2.20,{from:[0,1.98,-.38]});
+
+for(let i=0;i<7;i++) {
+  const rear=i===6,x=rear?.327:(i%3-1)*1.199,z=rear?-2.545:(i<3?2.425:1.858);
+  const at=i<3?57.06:rear?66.70:63.93+(i-3)*.65;
+  const p=part(rear?frame140:frame120,8,[x,rear?1.423:1.20,z],at,i<3?2.20:1.18,{
+    from:i<3?[0,1.98,-.38]:rear?[0,1.48,.27]:[0,1.65,-.27],
+    show:rear?[0,1.12,-1.32]:[(i%3-1)*1.34,.85+(i<3?0:.47),i<3?.44:-.46],
+    showRot:[-.12,0,0]
+  });
+  child(p,rear?rotor140:rotor120,[0,0,-.014],[0,0,i*.8],"rotor",{speed:1+i*.014});
+}
+part(geom(g=>{
+  box(g,[0,-.112,0],[.685,.063,.76],copper,.036);
+  box(g,[0,-.024,0],[.747,.157,.80],graphite,.054);
+  box(g,[0,.083,0],[.657,.103,.70],iron,.049);
+  box(g,[0,.139,0],[.55,.021,.59],edge,.045);
+  box(g,[0,.153,0],[.506,.014,.54],graphite,.040);
+  label(g,"SilverStone",[0,.162,-.008],X,NZ,.075,white,.44);
+  label(g,"XE360-TR5",[0,.162,.109],X,NZ,.044,white,.33);
+  for(const x of [-.32,.32]) for(const z of [-.348,.348]) screw(g,[x,.059,z],Y,.038);
+  for(const z of [-.142,.142]) cylinder(g,[.30,.012,z],[.444,.012,z],.076,edge,14);
+}),5,pump,59.95,1.78,{from:[0,1.67,.17],tilt:[.04,.13,0]});
+
+part(geom(g=>{
+  for(let i=0;i<2;i++) {
+    const z=pump[2]+(i?.142:-.142),x=i?1.32:1.63;
+    const ps=[[.749,.724,z],[.94,.76,z+.03],[1.16+i*.13,1.16,z+.19],
+      [1.31+i*.16,1.73,z+.67],[1.29+i*.19,1.91,.54],[x,1.75,1.53],[x,1.631,1.912]];
+    hose(g,ps,.062,braid,54,12);
+    for(const t of [.06,.93]) cylinder(g,curve(ps,t-.013),curve(ps,t+.013),.073,graphite,16);
+  }
+}),5,ZERO,61.27,1.97,{type:"grow"});
+
+const hubs=geom(g=>{
+  box(g,[0,.067,0],[.80,.134,.45],black,.036);
+  box(g,[0,.151,0],[.72,.053,.37],graphite,.016);
+  for(const z of [-.193,.193]) for(let i=0;i<5;i++) {
+    const x=-.285+i*.143;
+    box(g,[x,.096,z],[.101,.086,.097],black,.005);
+    for(let k=0;k<4;k++) box(g,[x-.034+k*.022,.121,z*1.19],[.008,.018,.037],gold);
+  }
+  label(g,"ARCTIC",[0,.180,-.033],X,NZ,.102,white,.54);
+  label(g,"Case Fan Hub",[0,.181,.076],X,NZ,.043,white,.50);
+});
+for(let i=0;i<2;i++)
+  part(hubs,9,[1.54,.169,.48+i*.75],68.02+i*.83,1.06,{
+    from:[0,1.48,.09],show:[(i-.5)*.98,.25,(i-.5)*.24]
+  });
+
+part(geom(g=>{
+  box(g,[0,.77,0],[.886,1.54,2.12],iron,.050);
+  for(const x of [-.446,.446]) {
+    const s=Math.sign(x);
+    disk(g,[x,.772,-.034],mulv(X,s),.624,.006,black,48);
+    for(let i=0;i<9;i++) {
+      const a=i*TAU/9;
+      const P=(r,t)=>[x+s*.011,.772+r*Math.cos(t),-.034+r*Math.sin(t)];
+      g.face([P(.16,a),P(.55,a+.3),P(.55,a+.73),P(.16,a+.49)],mulv(X,s),graphite);
+    }
+    for(let k=1;k<=7;k++) {
+      const ps=[];
+      for(let j=0;j<=32;j++) {
+        const a=j*TAU/32;
+        ps.push([x+s*.029,.772+k*.082*Math.cos(a),-.034+k*.082*Math.sin(a)]);
+      }
+      hose(g,ps,.010,tin,48,5);
+    }
+    disk(g,[x+s*.026,.772,-.034],mulv(X,s),.131,.012,graphite,24);
+  }
+  box(g,[0,1.546,-.08],[.75,.009,1.62],graphite,.01);
+  label(g,"Seasonic",[0,1.554,-.46],X,NZ,.124,white,.66);
+  label(g,"PRIME",[0,1.556,-.045],X,NZ,.174,alloy,.68);
+  label(g,"PX-2200",[0,1.555,.22],X,NZ,.108,white,.60);
+  for(let j=0;j<3;j++) for(let i=0;i<2;i++) {
+    const x=-.185+i*.36,y=.37+j*.37;
+    box(g,[x,y,1.069],[.286,.207,.04],black,.017);
+    for(let k=0;k<8;k++) box(g,[x-.091+(k%4)*.061,y-.038+Math.floor(k/4)*.073,1.094],[.042,.046,.006],graphite);
+  }
+  quad(g,[0,.974,-1.064],NX,Y,.727,.882,fineGrille);
+  box(g,[0,.337,-1.074],[.48,.263,.077],black,.033);
+  for(let i=0;i<3;i++) box(g,[(i-1)*.108,.343+(i===1?.051:0),-1.123],[.040,.094,.035],alloy);
+  for(const x of [-.36,.36]) for(const z of [-.96,.97]) screw(g,[x,1.541,z],Y,.034);
+}),6,[1.665,.169,-1.532],70.65,2.63,{from:[0,1.72,.83],show:[0,.13,0]});
+
+// Four dual-slot cards occupy alternating connectors on the seven-slot board.
+const gpuMesh=geom(g=>{
+  box(g,[0,.667,1.49],[.039,1.137,2.92],boardBlack,.014);
+  box(g,[.017,.047,.79],[.031,.109,.913],gold,.005);
+  for(let i=0;i<47;i++) box(g,[.035,.040,.355+i*.0188],[.005,.072,.005],ink);
+  box(g,[.167,.68,1.50],[.331,1.091,2.94],graphite,.068);
+  box(g,[-.041,.682,1.49],[.041,1.064,2.87],shell,.033);
+  for(let j=0;j<5;j++) box(g,[-.064,.34+j*.139,1.56],[.009,.019,2.35],iron,.004);
+  box(g,[.16,1.237,1.48],[.331,.066,2.80],edge,.018);
+  box(g,[.16,1.276,1.44],[.292,.016,2.49],iron,.004);
+  for(let i=0;i<27;i++) box(g,[.165,1.289,.18+i*.033],[.26,.012,.015],tin,.003);
+  label(g,"RTX PRO 6000",[.16,1.287,1.98],NZ,NX,.120,white,1.22);
+  box(g,[.339,.67,1.019],[.015,.949,1.79],shell,.007);
+  for(let i=0;i<16;i++) {
+    const z=.236+i*.095;
+    g.face([[.350,.235,z],[.350,.235,z+.038],[.350,1.072,z+.23],[.350,1.072,z+.19]],X,graphite);
+  }
+  disk(g,[.337,.67,2.39],X,.494,.019,alloy,56);
+  disk(g,[.358,.67,2.39],X,.471,.009,black,56);
+  label(g,"NVIDIA",[.352,.98,.46],NZ,Y,.092,white,.405);
+  label(g,"RTX PRO 6000",[.353,.538,.996],NZ,Y,.122,white,1.14);
+  label(g,"BLACKWELL  /  MAX-Q",[.353,.371,1.00],NZ,Y,.057,white,1.18);
+  box(g,[.138,.378,-.009],[.402,.735,.036],alloy,.011);
+  for(const x of [-.046,.322]) box(g,[x,1.039,-.009],[.033,.61,.036],alloy,.006);
+  box(g,[.138,1.332,-.009],[.402,.059,.036],alloy,.008);
+  quad(g,[.138,1.029,-.011],NX,Y,.354,.572,fineGrille);
+  for(let j=0;j<4;j++) {
+    box(g,[.148,.220+j*.158,-.039],[.186,.099,.030],graphite,.009);
+    box(g,[.15,.225+j*.158,-.057],[.145,.052,.009],black);
+  }
+  for(const z of [.13,1.80,2.82]) for(const y of [.219,1.134]) screw(g,[.339,y,z],X,.027);
+  box(g,[.140,1.35,-.066],[.396,.026,.148],tin,.008);
+  box(g,[.144,1.242,2.827],[.255,.097,.187],black,.013);
+  for(let j=0;j<6;j++) box(g,[.046+j*.039,1.296,2.83],[.024,.012,.109],graphite);
+});
+const blower=rotor(.451,true);
+for(let i=0;i<4;i++) {
+  const p=part(gpuMesh,4,[boardHome[0]+slotX(i*2),.383,-2.577],74.94+i*2.015,1.83,{
+    from:[0,2.22,.14],tilt:[-.033,0,.019],
+    show:[(i-1.5)*.664,.23+(3-i)*.105,-1.53+(i-1.5)*.19]
+  });
+  child(p,blower,[.370,.67,2.39],[0,PI/2,i*.47],"rotor",{speed:1.23+i*.02});
+}
+
+// Individual sleeved conductors follow the PSU-to-load routes.
+for(let i=0;i<6;i++) {
+  const gx=boardHome[0]+slotX((i%4)*2)+.145;
+  const end=i<4?[gx,1.697,.252]:i===4?[.03,.582,.661]:[.86,.52,-2.08];
+  let ps;
+  if(i<4) ps=[
+    [1.56+(i%2)*.19,.64+Math.floor(i/2)*.31,-.421],[1.57,.65+i*.12,-.11],
+    [1.13,.61+i*.12,.91+i*.044],[gx+.20,.70+i*.09,1.08+i*.048],
+    [gx,1.49,.89],[gx,1.74,.44],end
+  ];
+  else if(i===4) ps=[[1.61,.51,-.42],[1.56,.52,.06],[1.05,.51,.63],[.42,.74,.77],end];
+  else ps=[[1.66,1.30,-.42],[1.24,1.27,-.16],[1.09,1.13,-1.44],[.96,.88,-2.06],end];
+  const at=84.02+i*.68,d=1.69;
+  part(geom(g=>{
+    for(let k=0;k<(i===4?7:4);k++) {
+      const offset=(k-1.5)*.030;
+      hose(g,ps.map(v=>[v[0]+offset,v[1],v[2]]),.020,braid,41,7);
+    }
+  }),-1,ZERO,at,d,{type:"grow"});
+  part(geom(g=>box(g,ZERO,i<4?[.21,.088,.148]:[.285,.092,.146],black,.015)),
+    -1,end,at+d-.18,.23,{from:[0,.10,.045]});
+}
+for(let i=0;i<7;i++) {
+  const rear=i===6,x=rear?.327:(i%3-1)*1.199,z=rear?-2.545:(i<3?2.425:1.858);
+  const hubZ=i<3?.48:1.23,hx=1.255+(i%4)*.143;
+  const route=rear
+    ? [[x+.53,.88,z],[.98,.49,-2.36],[1.13,.37,-1.63],[1.13,.35,.61],[hx,.31,hubZ-.22]]
+    : [[x+.48,.70,z],[x+.57,.39,z-.05],[x+.57,.235,z-.11],[1.17,.23,1.68],[hx,.237,hubZ+.36],[hx,.286,hubZ+.22]];
+  part(geom(g=>hose(g,route,.016,braid,38,6)),-1,ZERO,84.34+i*.52,1.35,{type:"grow"});
+}
+const floorMesh=geom(g=>quad(g,[0,-.068,0],X,NZ,160,160,material("30383b",0,1,4)));
+for(const g of geos) g.finish();
+
+const primary=unit([-.58,1,.62]),IDENT=pose();
+const vertexSource=`#version 300 es
+precision highp float;
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec3 aNormal;
+layout(location=2) in vec2 aUV;
+layout(location=3) in vec3 aColor;
+layout(location=4) in vec3 aSurface;
+uniform mat4 uModel,uVP,uLight;
+out vec3 vWorld,vNormal,vColor,vSurface,vLocal;
+out vec2 vUV;
+out vec4 vShadow;
+void main(){
+  vec4 w=uModel*vec4(aPos,1.);
+  vWorld=w.xyz; vLocal=aPos; vNormal=mat3(uModel)*aNormal;
+  vUV=aUV; vColor=aColor; vSurface=aSurface;
+  vShadow=uLight*w; gl_Position=uVP*w;
+}`;
+const cutShader=`
+float perforation(vec2 uv,float kind){
+  float pitch=kind>7.5?.046:.083;
+  vec2 p=uv/pitch;
+  float row=floor(p.y/.8660254+.5);
+  return length(vec2(fract(p.x-.5*mod(row,2.)+.5)-.5,p.y-.8660254*row));
+}
+void cutSurface(float kind,vec2 uv,float growth){
+  if((abs(kind-1.)<.1||abs(kind-8.)<.1)&&perforation(uv,kind)<.399)discard;
+  if(abs(kind-3.)<.1&&uv.y>growth)discard;
+}`;
+const fragmentSource=`#version 300 es
+precision highp float;
+in vec3 vWorld,vNormal,vColor,vSurface,vLocal;
+in vec2 vUV;
+in vec4 vShadow;
+uniform sampler2D uAtlas,uShadow;
+uniform vec3 uEye;
+uniform vec4 uFoot;
+uniform float uGrow,uPower,uTime,uTexel;
+out vec4 frag;
+`+cutShader+`
+const vec3 L=vec3(-.4423,.7625,.4728);
+float visibility(vec3 n){
+  vec3 p=vShadow.xyz/vShadow.w*.5+.5;
+  if(any(lessThan(p,vec3(0.)))||any(greaterThan(p,vec3(1.))))return 1.;
+  float bias=.00026+.00072*(1.-max(0.,dot(n,L)));
+  float s=0.;
+  for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++){
+    float d=texture(uShadow,p.xy+vec2(float(x),float(y))*uTexel*1.45).r;
+    s+=smoothstep(p.z-bias-.00032,p.z-bias+.00032,d);
+  }
+  return s/9.;
+}
+float gridLine(vec2 x){
+  vec2 q=abs(fract(x-.5)-.5)/max(fwidth(x),vec2(.0001));
+  return 1.-min(min(q.x,q.y),1.);
+}
+vec3 studio(vec3 r,float rough){
+  float sky=smoothstep(-.64,.92,r.y);
+  vec3 c=mix(vec3(.066,.075,.079),vec3(.48,.57,.65),sky);
+  float strip=exp(-abs(dot(r,normalize(vec3(.91,.03,-.40)))-.22)*mix(16.,5.,rough));
+  c+=strip*smoothstep(-.23,.25,r.y)*vec3(1.65,1.69,1.66);
+  c+=vec3(.98,.81,.65)*pow(max(0.,dot(r,normalize(vec3(-.73,.42,.53)))),mix(23.,5.,rough));
+  c+=vec3(.65,.94,1.2)*pow(max(0.,dot(r,normalize(vec3(.59,.51,-.71)))),mix(26.,5.,rough));
+  return c;
+}
+vec3 directLight(vec3 n,vec3 v,vec3 l,vec3 radiance,vec3 base,vec3 f0,float metal,float rough){
+  float nl=max(dot(n,l),0.),nv=max(dot(n,v),.001);
+  vec3 h=normalize(v+l);
+  float nh=max(dot(n,h),0.),vh=max(dot(v,h),0.),a=rough*rough,a2=a*a;
+  float t=nh*nh*(a2-1.)+1.,D=a2/(3.141593*t*t+.0001),k=(rough+1.)*(rough+1.)*.125;
+  float G=nl/(nl*(1.-k)+k)*nv/(nv*(1.-k)+k);
+  vec3 F=f0+(1.-f0)*pow(1.-vh,5.);
+  return ((1.-metal)*base*.31831+F*D*G/max(.001,4.*nl*nv))*radiance*nl;
+}
+void main(){
+  float kind=vSurface.z;
+  cutSurface(kind,vUV,uGrow);
+  vec3 n=normalize(vNormal);
+  float sh=visibility(n);
+  if(abs(kind-4.)<.1){
+    vec2 d=(vWorld.xz-uFoot.xy)/max(vec2(.12),uFoot.zw);
+    float shade=.27*exp(-1.62*dot(d,d))+.39*(1.-sh);
+    float fade=exp(-.095*length(vWorld.xz-uFoot.xy));
+    float grid=(.044*gridLine(vWorld.xz/.5)+.043*gridLine(vWorld.xz/2.5))*fade;
+    float a=shade+grid*(1.-shade);
+    frag=vec4(vec3(.55,.62,.65)*grid*(1.-shade)/max(a,.0001),a);
+    return;
+  }
+  vec3 rgb=vColor;
+  if(abs(kind-2.)<.1&&texture(uAtlas,vUV).a<.32)discard;
+  if(abs(kind-1.)<.1||abs(kind-8.)<.1)
+    rgb*=1.+.21*(1.-smoothstep(.399,.455,perforation(vUV,kind)));
+  if(abs(kind-3.)<.1)
+    rgb*=.92+.135*sin(6.283*(vUV.x*9.+vUV.y*63.))*sin(6.283*(vUV.x*9.-vUV.y*63.));
+  float metal=vSurface.x,rough=max(.19,vSurface.y);
+  rgb*=1.+.017*metal*sin(164.*vLocal.z+98.*vLocal.y)*exp(-15.*fwidth(vLocal.z));
+  vec3 base=pow(max(rgb,vec3(0.)),vec3(2.2)),v=normalize(uEye-vWorld);
+  if(dot(n,v)<0.)n=-n;
+  vec3 f0=mix(vec3(.037),base,metal),r=reflect(-v,n);
+  float nv=max(dot(n,v),0.);
+  vec3 F=f0+(max(vec3(1.-rough),f0)-f0)*pow(1.-nv,5.);
+  vec3 c=base*(1.-.76*metal)*mix(vec3(.42,.47,.51),vec3(.86,.95,1.01),.5+.5*n.y);
+  c+=studio(r,rough)*F*(.61+.39*sh);
+  c+=directLight(n,v,L,vec3(3.2,3.08,2.88)*(.22+.78*sh),base,f0,metal,rough);
+  c+=directLight(n,v,normalize(vec3(.81,.38,.48)),vec3(.84,1.08,1.36),base,f0,metal,rough);
+  c+=directLight(n,v,normalize(vec3(.13,.60,-.79)),vec3(2.11,2.29,2.5),base,f0,metal,rough);
+  if(kind>4.5&&kind<6.5){
+    float on=uPower;
+    if(kind>5.5)on*=.32+.68*smoothstep(-.28,.32,sin(11.*uTime)*cos(7.*uTime));
+    c=mix(vec3(.017,.023,.024),base*3.1+rgb*.32,on);
+  }
+  c=clamp((c*(2.51*c+.03))/(c*(2.43*c+.59)+.14),0.,1.);
+  frag=vec4(pow(c,vec3(1./2.2)),1.);
+}`;
+const depthVertex=`#version 300 es
+precision highp float;
+layout(location=0) in vec3 aPos;
+layout(location=2) in vec2 aUV;
+layout(location=4) in vec3 aSurface;
+uniform mat4 uModel,uVP;
+out vec2 uv;
+out float kind;
+void main(){uv=aUV;kind=aSurface.z;gl_Position=uVP*uModel*vec4(aPos,1.);}`;
+const depthFragment=`#version 300 es
+precision highp float;
+in vec2 uv;
+in float kind;
+uniform float uGrow;
+`+cutShader+`
+void main(){if(abs(kind-2.)<.1)discard;cutSurface(kind,uv,uGrow);}`;
+
+let canvas=$("#view");
+let gl=canvas.getContext("webgl2",{alpha:true,antialias:true,premultipliedAlpha:true,powerPreference:"high-performance"});
+let soft,renderGL;
+function setupGL() {
+  function program(vs,fs) {
+    const p=gl.createProgram();
+    for(const [type,src] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]) {
+      const sh=gl.createShader(type);
+      gl.shaderSource(sh,src); gl.compileShader(sh);
+      if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(sh));
+      gl.attachShader(p,sh); gl.deleteShader(sh);
+    }
+    gl.linkProgram(p);
+    if(!gl.getProgramParameter(p,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p));
+    const u={};
+    for(const n of ["Model","VP","Light","Atlas","Shadow","Grow","Power","Time","Eye","Foot","Texel"])
+      u[n]=gl.getUniformLocation(p,"u"+n);
+    return {p,u};
+  }
+  const scene=program(vertexSource,fragmentSource),depth=program(depthVertex,depthFragment);
+  for(const g of geos) {
+    g.vao=gl.createVertexArray(); gl.bindVertexArray(g.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER,g.v,gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,g.i,gl.STATIC_DRAW);
+    let offset=0;
+    [3,3,2,3,3].forEach((size,i)=>{
+      gl.enableVertexAttribArray(i);
+      gl.vertexAttribPointer(i,size,gl.FLOAT,false,56,offset*4);
+      offset+=size;
+    });
+  }
+  gl.bindVertexArray(null);
+  const letters=gl.createTexture();
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,letters);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,atlas);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+
+  const size=1536,shadow=gl.createTexture();
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D,shadow);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.DEPTH_COMPONENT24,size,size,0,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT,null);
+  for(const [a,b] of [
+    [gl.TEXTURE_MIN_FILTER,gl.NEAREST],[gl.TEXTURE_MAG_FILTER,gl.NEAREST],
+    [gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]
+  ]) gl.texParameteri(gl.TEXTURE_2D,a,b);
+  const fbo=gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,shadow,0);
+  gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE);
+  if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE) throw Error("Depth framebuffer unavailable");
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.clearColor(0,0,0,0);
+  gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+
+  function draw(g,m,u,growth) {
+    gl.uniformMatrix4fv(u.Model,false,m);
+    gl.uniform1f(u.Grow,growth);
+    gl.bindVertexArray(g.vao);
+    gl.drawElements(gl.TRIANGLES,g.i.length,gl.UNSIGNED_INT,0);
+  }
+  let previousShadow="";
+  return function(cam,objects,clock,power,shadowKey) {
+    const lp=cam.shadowCenter;
+    const lightVP=mm(ortho(cam.shadowRadius),view(add(lp,mulv(primary,14)),lp));
+    if(shadowKey!==previousShadow) {
+      previousShadow=shadowKey;
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D,null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER,fbo); gl.viewport(0,0,size,size);
+      gl.disable(gl.BLEND); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.1,1.4);
+      gl.clear(gl.DEPTH_BUFFER_BIT); gl.useProgram(depth.p);
+      gl.uniformMatrix4fv(depth.u.VP,false,lightVP);
+      for(const n of objects) draw(n.mesh,n.world,depth.u,n.grow);
+      gl.disable(gl.POLYGON_OFFSET_FILL); gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+      gl.bindTexture(gl.TEXTURE_2D,shadow);
+    }
+    gl.viewport(0,0,canvas.width,canvas.height);
+    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT); gl.useProgram(scene.p);
+    const u=scene.u;
+    gl.uniformMatrix4fv(u.VP,false,cam.vp); gl.uniformMatrix4fv(u.Light,false,lightVP);
+    gl.uniform3fv(u.Eye,cam.eye); gl.uniform4fv(u.Foot,cam.foot);
+    gl.uniform1f(u.Power,power); gl.uniform1f(u.Time,clock); gl.uniform1f(u.Texel,1/size);
+    gl.uniform1i(u.Atlas,0); gl.uniform1i(u.Shadow,1);
+    gl.enable(gl.BLEND); draw(floorMesh,IDENT,u,1); gl.disable(gl.BLEND);
+    for(const n of objects) draw(n.mesh,n.world,u,n.grow);
+    gl.bindVertexArray(null);
+  };
+}
+function useSoftware() {
+  const replacement=document.createElement("canvas");
+  replacement.id="view";
+  replacement.setAttribute("aria-label",canvas.getAttribute("aria-label"));
+  canvas.replaceWith(replacement); canvas=replacement;
+  gl=null; soft=canvas.getContext("2d");
+}
+try {
+  if(gl) renderGL=setupGL();
+  else useSoftware();
+} catch(error) {
+  console.warn("Using the canvas renderer.",error);
+  useSoftware();
+}
+if(gl) canvas.addEventListener("webglcontextlost",event=>{
+  event.preventDefault(); useSoftware();
+},{once:true});
+
+// The same assembly and camera also run on systems using the canvas renderer.
+function renderSoftware(cam,objects,power) {
+  const w=canvas.width,h=canvas.height,ctx=soft;
+  ctx.clearRect(0,0,w,h);
+  const screen=p=>{
+    const q=point(cam.vp,p);
+    return [(q[0]/q[3]+1)*w/2,(1-q[1]/q[3])*h/2];
+  };
+  ctx.lineWidth=.75; ctx.strokeStyle="rgba(169,185,192,.085)"; ctx.beginPath();
+  for(let i=-16;i<=16;i++) for(const s of [0,1]) {
+    const a=screen(s?[-8,-.068,i/2]:[i/2,-.068,-8]);
+    const b=screen(s?[8,-.068,i/2]:[i/2,-.068,8]);
+    ctx.moveTo(...a); ctx.lineTo(...b);
+  }
+  ctx.stroke();
+  const c=screen([cam.foot[0],-.067,cam.foot[1]]),radius=Math.max(15,w*.22);
+  ctx.save(); ctx.translate(c[0],c[1]); ctx.scale(1,.34);
+  const grad=ctx.createRadialGradient(0,0,0,0,0,radius);
+  grad.addColorStop(0,"#0008"); grad.addColorStop(1,"#0000");
+  ctx.fillStyle=grad; ctx.fillRect(-radius,-radius,2*radius,2*radius); ctx.restore();
+
+  const tris=[];
+  for(const node of objects) {
+    const g=node.mesh,v=g.v,ix=g.i,m=mm(cam.vp,node.world),n=v.length/14;
+    const xy=new Float32Array(n*3);
+    for(let i=0;i<n;i++) {
+      const j=i*14,k=i*3,x=v[j],y=v[j+1],z=v[j+2],q=m[3]*x+m[7]*y+m[11]*z+m[15];
+      xy[k]=((m[0]*x+m[4]*y+m[8]*z+m[12])/q+1)*w/2;
+      xy[k+1]=(1-(m[1]*x+m[5]*y+m[9]*z+m[13])/q)*h/2;
+      xy[k+2]=q;
+    }
+    const a=node.world;
+    const l=[0,1,2].map(i=>a[i*4]*primary[0]+a[i*4+1]*primary[1]+a[i*4+2]*primary[2]);
+    for(let i=0;i<ix.length;i+=3) {
+      const j=ix[i]*14,k=v[j+13];
+      if(k===2||(k===3&&v[j+7]>node.grow)) continue;
+      const A=ix[i]*3,B=ix[i+1]*3,C=ix[i+2]*3;
+      const ax=xy[A],ay=xy[A+1],bx=xy[B],by=xy[B+1],cx=xy[C],cy=xy[C+1];
+      if(xy[A+2]<=0||xy[B+2]<=0||xy[C+2]<=0||Math.abs((bx-ax)*(cy-ay)-(cx-ax)*(by-ay))<.56) continue;
+      const shade=.56+.72*Math.max(0,l[0]*v[j+3]+l[1]*v[j+4]+l[2]*v[j+5])+((k===5||k===6)?power*.68:0);
+      const rgb=[8,9,10].map(o=>Math.min(255,Math.round(v[j+o]*255*shade+4)));
+      tris.push([(xy[A+2]+xy[B+2]+xy[C+2])/3,ax,ay,bx,by,cx,cy,"rgba("+rgb.join(",")+","+(k===1||k===8?.28:1)+")"]);
+    }
+  }
+  tris.sort((a,b)=>b[0]-a[0]);
+  for(const t of tris) {
+    ctx.fillStyle=t[7]; ctx.beginPath(); ctx.moveTo(t[1],t[2]);
+    ctx.lineTo(t[3],t[4]); ctx.lineTo(t[5],t[6]); ctx.closePath(); ctx.fill();
+  }
+}
+
+const specs=[
+  ["Chassis","SilverStone RM52","5U rackmount server case"],
+  ["Mainboard","ASUS Pro WS WRX90E-SAGE SE","EEB · socket sTR5 · 7 PCIe 5.0 x16 slots"],
+  ["CPU","AMD Ryzen Threadripper PRO 9965WX","24 cores / 48 threads"],
+  ["Memory","8× 32 GB DDR5-5600 ECC RDIMM","256 GB total · all 8 channels populated"],
+  ["GPUs","4× NVIDIA RTX PRO 6000 Blackwell Max-Q","96 GB each · 384 GB VRAM total. Four dual-slot blower cards, mounted side by side."],
+  ["CPU cooling","SilverStone XE360-TR5","360 mm AIO liquid cooler · front-mounted radiator and an sTR5 pump block"],
+  ["Power supply","Seasonic PRIME PX-2200","2200 W · fully modular power supply"],
+  ["Storage","Three M.2 NVMe SSDs","Samsung 990 PRO 1 TB (system)\nSamsung 990 2 TB\nCrucial T705 4 TB PCIe 5.0 (models)"],
+  ["Fans","6× Noctua NF-F12 industrialPPC-3000 PWM","Front intake · three fans on each face of the radiator.\n1× Noctua NF-A14 industrialPPC-3000 PWM (rear exhaust)"],
+  ["Fan distribution","2× Arctic Case Fan Hub","PWM fan distribution for the intake and exhaust fans"]
+];
+const TOTAL=102,PRESENT=34,FINALE=91.4,POWER=96.6;
+const fullSize=[4.92,2.38,5.87],fullAim=[0,1.12,.15];
+// Start, component, action, point of interest, framing dimensions, azimuth, elevation.
+const shots=[
+  [34,0,"Opening the chassis",fullAim,fullSize,.57,.60],
+  [38.32,1,"Seating the mainboard",[-.46,.92,-.80],[3.77,1.69,3.98],.23,.99],
+  [42.52,2,"Seating the CPU",[.31,.76,-.92],[1.53,1.05,1.72],.20,1.14],
+  [46.27,3,"Populating eight channels",[.28,.75,-.98],[2.12,1.14,2.91],.40,1.02],
+  [52.10,7,"Installing storage",[-1.28,.61,-.35],[1.64,.72,1.65],.14,1.16],
+  [56.91,5,"Mounting the radiator",[0,1.31,1.54],[4.20,1.83,2.61],-.49,.94],
+  [59.95,5,"Seating the pump block",[.54,.87,-.57],[1.98,1.24,2.19],-.46,1.01],
+  [63.74,8,"Installing the intake fans",[0,1.18,1.72],[4.12,1.79,2.54],-.56,1.03],
+  [66.60,8,"Fitting the rear exhaust",[.34,1.31,-2.19],[2.47,1.67,1.92],.88,1.00],
+  [67.99,9,"Mounting the fan hubs",[1.43,.57,.81],[1.82,.94,2.06],.24,1.17],
+  [70.50,6,"Seating the power supply",[1.45,1.15,-1.40],[2.01,2.14,2.98],.72,.88],
+  [74.75,4,"Installing the GPU array",[-1.10,1.34,-1.02],[2.67,2.50,3.88],.69,.81],
+  [83.78,-1,"Routing the cables",[.07,1.08,-.13],[4.44,1.94,4.33],.34,1.05],
+  [FINALE,-2,"Closing the lid",fullAim,fullSize,.59,.63],
+  [96.48,-3,"First boot",fullAim,fullSize,.37,.45]
+];
+const showAngles=[[.60,.53],[.17,1.04],[.06,1.02],[.47,.53],[1.13,.53],[-.58,.81],[.98,.49],[.19,1.07],[.44,.32],[-.42,.72]];
+let state="ready",filmTime=0,afterTime=0,lastStamp=0,lastPaint=-1000,forceCut=true;
+let manualYaw=0,manualPitch=0,manualZoom=1,manualUntil=0,drag=null,autoCam=null,shotKey="";
+
+function sceneAt(t,wall) {
+  const ready=state==="ready",present=!ready&&t<PRESENT;
+  const index=present?Math.min(9,Math.floor(t/(PRESENT/10))):-1;
+  const spinTime=Math.max(0,t-POWER+afterTime);
+  const speedTime=spinTime<2?11*spinTime*spinTime:44+44*(spinTime-2);
+  const root=state==="ended"?pose(ZERO,[0,afterTime*.064,0]):IDENT;
+  const visible=[],lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+  for(const p of nodes) {
+    let pos=p.home,rot=p.rot,growth=1,show=true;
+    if(p.parent) {
+      show=p.parent.visible;
+      if(p.type==="rotor") rot=[rot[0],rot[1],rot[2]+speedTime*p.speed];
+      if(p.type==="retainer"&&!present&&!ready) {
+        const open=ramp(t,42.57,43.32)*(1-ramp(t,44.98,45.94));
+        rot=[-1.24*open,0,0];
+      }
+      if(p.type==="bolt"&&!present&&!ready) {
+        const q=ramp(t,p.at,p.at+.47);
+        show=show&&t>=p.at;
+        pos=add(pos,[0,.27*(1-q),0]); rot=[0,TAU*1.72*q,0];
+      }
+    } else if(ready) {
+      show=p.type!=="lid";
+    } else if(present) {
+      show=p.cat===index; pos=p.show||p.home; rot=p.showRot||p.rot;
+    } else if(p.type==="lid") {
+      const opening=t<FINALE,travel=opening?ramp(t,34.65,37.57):1-ramp(t,FINALE,94.96);
+      show=opening?t<37.57:true;
+      pos=[0,p.home[1]+3.40*travel*travel,-.46*ramp(travel,0,.32)-1.12*travel*travel];
+      rot=[-.067*travel,0,0];
+    } else {
+      show=t>=p.start;
+      if(show&&p.start>=0) {
+        const q=clamp((t-p.start)/p.duration),e=ease(q);
+        if(p.type==="grow") growth=e;
+        else {
+          pos=add(p.home,mulv(p.from,1-e)); rot=add(p.rot,mulv(p.tilt,1-e));
+          if(p.cat===6) {
+            pos[1]=p.home[1]+p.from[1]*(1-ramp(q,0,.76));
+            pos[2]=p.home[2]+p.from[2]*(1-ramp(q,.26,1));
+          }
+        }
+      }
+    }
+    p.visible=show;
+    if(!show) continue;
+    p.grow=growth;
+    p.world=mm(p.parent?p.parent.world:root,pose(pos,rot));
+    visible.push(p);
+    if(present) for(const corner of p.mesh.corners) {
+      const v=point(p.world,corner);
+      for(let j=0;j<3;j++) { lo[j]=Math.min(lo[j],v[j]); hi[j]=Math.max(hi[j],v[j]) }
+    }
+  }
+  const shot=(!ready&&!present)?shots.reduce((a,s)=>t>=s[0]?s:a,shots[0]):null;
+  return {visible,ready,present,index,shot,lo,hi,wall};
+}
+function cameraFor(scene,w,h,dt) {
+  const {ready,present,index,shot,lo,hi,wall}=scene,narrow=w<=760,aspect=w/h;
+  const cx=narrow?.51:.681,cy=narrow?.666:ready?.454:.493,k=Math.tan(32*PI/360);
+  let aim,size,yaw,pitch,dolly=1;
+  if(ready) {
+    aim=fullAim; size=fullSize;
+    yaw=.69+.045*Math.sin(wall*.17); pitch=.608+.009*Math.sin(wall*.19);
+  } else if(present) {
+    const p=(filmTime-index*3.4)/3.4;
+    aim=vmix(lo,hi,.5); size=sub(hi,lo).map(s=>s*1.075+.018);
+    yaw=showAngles[index][0]+.31*(p-.5); pitch=showAngles[index][1]+.028*Math.sin(PI*p);
+    dolly=1.035-.052*ease(p);
+  } else {
+    aim=shot[3]; size=shot[4];
+    yaw=shot[5]+.067*Math.sin((filmTime-shot[0])*.48); pitch=shot[6];
+  }
+  const key=ready?"ready":present?"p"+index:"assembly";
+  const cut=forceCut||key!==shotKey||!autoCam,blend=cut?1:1-Math.exp(-dt*2.7);
+  shotKey=key; forceCut=false;
+  if(cut) autoCam={aim:aim.slice(),size:size.slice(),yaw,pitch,dolly};
+  else {
+    autoCam.aim=vmix(autoCam.aim,aim,blend); autoCam.size=vmix(autoCam.size,size,blend);
+    autoCam.yaw+=Math.atan2(Math.sin(yaw-autoCam.yaw),Math.cos(yaw-autoCam.yaw))*blend;
+    autoCam.pitch=mix(autoCam.pitch,pitch,blend); autoCam.dolly=mix(autoCam.dolly,dolly,blend);
+  }
+  if(!drag&&wall>manualUntil&&state==="playing") {
+    const back=Math.exp(-dt*.83);
+    manualYaw*=back; manualPitch*=back; manualZoom=mix(1,manualZoom,back);
+  }
+  yaw=autoCam.yaw+manualYaw; pitch=clamp(autoCam.pitch+manualPitch,.11,1.49);
+  const cp=Math.cos(pitch),dir=[Math.sin(yaw)*cp,Math.sin(pitch),Math.cos(yaw)*cp];
+  const right=unit(cross(UP,dir)),up=cross(dir,right);
+  const fw=narrow?.925:.602,fh=narrow?.545:ready?1.045:.92,half=mulv(autoCam.size,.5);
+  let dist=.25;
+  for(const p of corners(mulv(half,-1),half)) {
+    const z=dot(dir,p);
+    dist=Math.max(dist,z+Math.abs(dot(right,p))/(k*aspect*fw),z+Math.abs(dot(up,p))/(k*fh));
+  }
+  const eye=add(autoCam.aim,mulv(dir,dist*autoCam.dolly*manualZoom));
+  const vp=mm(perspective(k,aspect,cx,cy),view(eye,autoCam.aim));
+  const sc=present?vmix(lo,hi,.5):[0,1,0];
+  const sr=present?Math.max(.70,Math.hypot(...sub(hi,lo))*.67):5.75;
+  const foot=present
+    ? [sc[0],sc[2],Math.max(.27,(hi[0]-lo[0])*.70),Math.max(.30,(hi[2]-lo[2])*.70)]
+    : [0,.09,2.45,3.01];
+  return {eye,vp,shadowCenter:sc,shadowRadius:sr,foot};
+}
+
+// Mechanical transients, driver chatter, fan airflow, and the boot chord.
+const audioSystem={
+  ctx:null,muted:false,level:-1,
+  unlock() {
+    try {
+      if(!this.ctx) {
+        const Audio=window.AudioContext||window.webkitAudioContext;
+        if(!Audio) return;
+        const c=this.ctx=new Audio(),master=this.master=c.createGain(),comp=c.createDynamicsCompressor();
+        comp.threshold.value=-16; comp.ratio.value=5;
+        master.gain.value=this.muted?0:.64; master.connect(comp); comp.connect(c.destination);
+        const length=Math.floor(c.sampleRate*2.1);
+        const noise=this.noise=c.createBuffer(1,length,c.sampleRate),data=noise.getChannelData(0);
+        let r=0;
+        for(let i=0;i<length;i++) { r=.78*r+.22*(2*Math.random()-1); data[i]=r*1.8 }
+        const air=c.createBufferSource(),filter=this.filter=c.createBiquadFilter(),fan=this.fan=c.createGain();
+        air.buffer=noise; air.loop=true; filter.type="lowpass"; filter.frequency.value=220;
+        fan.gain.value=0; air.connect(filter); filter.connect(fan); fan.connect(master); air.start();
+        const hum=this.hum=c.createOscillator(),gain=this.humGain=c.createGain();
+        hum.type="sine"; hum.frequency.value=37; gain.gain.value=0;
+        hum.connect(gain); gain.connect(master); hum.start(); this.clear();
+      }
+      if(this.ctx.state==="suspended") this.ctx.resume().catch(()=>{});
+    } catch(e) { console.warn("Audio output unavailable.",e) }
+  },
+  clear() {
+    if(!this.ctx) return;
+    if(this.fx) this.fx.disconnect();
+    this.fx=this.ctx.createGain(); this.fx.connect(this.master);
+  },
+  mute() {
+    this.muted=!this.muted;
+    if(this.ctx) this.master.gain.setTargetAtTime(this.muted?0:.64,this.ctx.currentTime,.025);
+  },
+  fans(level) {
+    if(!this.ctx||Math.abs(this.level-level)<.004) return;
+    this.level=level;
+    const t=this.ctx.currentTime;
+    this.fan.gain.setTargetAtTime(.129*level,t,.16);
+    this.filter.frequency.setTargetAtTime(190+1090*level,t,.16);
+    this.hum.frequency.setTargetAtTime(36+49*level,t,.14);
+    this.humGain.gain.setTargetAtTime(.022*level,t,.14);
+  },
+  tone(at,f,end,dur,amp,wave="sine",attack=.007) {
+    const c=this.ctx,o=c.createOscillator(),g=c.createGain();
+    o.type=wave; o.frequency.setValueAtTime(f,at); o.frequency.exponentialRampToValueAtTime(end,at+dur);
+    g.gain.setValueAtTime(.00008,at); g.gain.exponentialRampToValueAtTime(amp,at+attack);
+    g.gain.exponentialRampToValueAtTime(.00008,at+dur);
+    o.connect(g); g.connect(this.fx); o.start(at); o.stop(at+dur+.015);
+    o.onended=()=>{o.disconnect();g.disconnect()};
+  },
+  hiss(at,dur,amp,f,end,q=.8) {
+    const c=this.ctx,s=c.createBufferSource(),filter=c.createBiquadFilter(),g=c.createGain();
+    s.buffer=this.noise; filter.type="bandpass"; filter.Q.value=q;
+    filter.frequency.setValueAtTime(f,at); filter.frequency.exponentialRampToValueAtTime(end,at+dur);
+    g.gain.setValueAtTime(.0001,at); g.gain.exponentialRampToValueAtTime(amp,at+Math.min(.025,dur*.17));
+    g.gain.exponentialRampToValueAtTime(.0001,at+dur);
+    s.connect(filter); filter.connect(g); g.connect(this.fx);
+    s.start(at,Math.random()*.55); s.stop(at+dur+.01);
+    s.onended=()=>{s.disconnect();filter.disconnect();g.disconnect()};
+  },
+  cue(kind,offset=0) {
+    if(!this.ctx||this.ctx.state!=="running"||this.muted) return;
+    const t=this.ctx.currentTime+offset;
+    if(kind==="pass") {
+      this.hiss(t,.39,.099,460,1630); this.tone(t+.016,150,108,.21,.036);
+    }
+    if(kind==="lock"||kind==="tick") {
+      const heavy=kind==="lock";
+      this.hiss(t,.068,heavy?.50:.29,heavy?2100:4200,930,1.1);
+      this.tone(t,heavy?142:760,heavy?67:413,heavy?.18:.064,heavy?.23:.09);
+      this.tone(t+.018,heavy?480:1550,heavy?320:1020,.075,.051,"triangle");
+    }
+    if(kind==="screw") {
+      this.hiss(t,.32,.32,970,2230,1.7); this.tone(t,107,184,.285,.065,"sawtooth",.033);
+      for(let i=0;i<6;i++) this.hiss(t+.11+i*.031,.023,.20,3100,1600);
+      this.tone(t+.307,650,210,.053,.085,"triangle");
+    }
+    if(kind==="slide") {
+      this.hiss(t,.54,.30,420,1190,.62); this.tone(t+.03,83,57,.43,.09,"triangle",.09);
+    }
+    if(kind==="boot") {
+      this.tone(t,61,103,.81,.19,"sine",.14);
+      [246.94,369.99,493.88,622.25].forEach((f,i)=>{
+        this.tone(t+.17+i*.165,f,f*1.001,1.32,.113,"sine",.027);
+        this.tone(t+.17+i*.165,f*2,f*1.998,.69,.024,"sine",.04);
+      });
+    }
+  }
+};
+const cues=[];
+function cue(t,k) { cues.push([t,k]) }
+for(let i=0;i<10;i++) cue(i*3.4+.047,"pass");
+for(const t of [34.14,34.49,40.79,41.31,41.83,53.62,54.79,55.94,59.32,62.01,67.92,95.20,95.79]) cue(t,"screw");
+for(const t of [34.73,38.67,57.22,70.87,91.74]) cue(t,"slide");
+for(const t of [40.57,45.03,45.94,59.26,61.73,67.88,73.28,94.96,POWER]) cue(t,"lock");
+for(let i=0;i<8;i++) cue(47.52+i*.53,"tick");
+for(let i=0;i<3;i++) { cue(53.56+i*1.17,"tick"); cue(65.11+i*.65,"lock") }
+for(let i=0;i<2;i++) cue(69.08+i*.83,"tick");
+for(let i=0;i<4;i++) { cue(76.77+i*2.015,"lock"); cue(77.03+i*2.015,"screw") }
+for(let i=0;i<6;i++) cue(85.71+i*.68,"tick");
+cue(POWER+.17,"boot");
+cues.sort((a,b)=>a[0]-b[0]);
+let cueIndex=0;
+function resetCues() {
+  cueIndex=cues.findIndex(c=>c[0]>=filmTime-.004);
+  if(cueIndex<0) cueIndex=cues.length;
+  audioSystem.clear();
+}
+function playCues() {
+  while(cueIndex<cues.length&&cues[cueIndex][0]<=filmTime+.055) {
+    const [t,k]=cues[cueIndex++];
+    if(t>filmTime-.20) audioSystem.cue(k,Math.max(0,t-filmTime));
+  }
+}
+
+const copy=$("#copy"),kicker=$("#kicker"),title=$("#title"),desc=$("#desc"),intro=$("#intro");
+const timeOut=$("#time"),callout=$("#callout"),tag=callout.querySelector(".tag");
+const lead=$("#leader path"),pin=$("#leader circle"),chapters=[...document.querySelectorAll(".chapter")];
+let copyKey="ready";
+function captions(s) {
+  const {ready,present,index,shot}=s,online=!ready&&filmTime>=98.13;
+  const key=ready?"ready":online?"online":present?"p"+index:"a"+shot[0];
+  if(key===copyKey) return;
+  copyKey=key;
+  intro.hidden=!ready; copy.classList.toggle("part",!ready&&!online);
+  title.className=ready?"hero-title":""; desc.hidden=online;
+  if(ready) {
+    kicker.textContent="Hardware assembly"; title.textContent="Cerebro";
+    desc.textContent="A four-GPU AI server, from bare chassis to first boot.";
+  } else if(online) {
+    kicker.textContent="System online"; title.textContent="Cerebro";
+    const span=document.createElement("span");
+    span.className="final-line"; span.textContent=" — 4× RTX PRO 6000 · 384 GB VRAM · 256 GB RAM";
+    title.append(span);
+  } else {
+    const cat=present?index:shot[1];
+    kicker.textContent=present
+      ? "Part "+String(index+1).padStart(2,"0")+" / 10   ·   "+specs[cat][0]
+      : (filmTime<FINALE?"Assembly":"First boot")+"   /   "+shot[2];
+    if(cat>=0) {
+      title.textContent=specs[cat][1]; desc.textContent=specs[cat][2];
+    } else if(cat===-1) {
+      title.textContent="Power & signal";
+      desc.textContent="Braided power leads connect the four GPUs and mainboard. The fan hubs distribute PWM control.";
+    } else if(cat===-2) {
+      title.textContent="SilverStone RM52";
+      desc.textContent="The steel lid slides into its rails and locks down.";
+    } else {
+      title.textContent="Power on";
+      desc.textContent="The status LEDs light and the intake and exhaust fans spin up.";
+    }
+  }
+  $("#copyInner").animate([{opacity:0,translate:"0 7px"},{opacity:1,translate:"0 0"}],{duration:330,easing:"ease-out"});
+}
+function progress() {
+  const n=Math.min(TOTAL,Math.floor(filmTime));
+  timeOut.textContent=String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");
+  const cuts=[0,PRESENT,FINALE,TOTAL];
+  chapters.forEach((c,i)=>{
+    const pct=100*clamp((filmTime-cuts[i])/(cuts[i+1]-cuts[i]));
+    const active=filmTime>=cuts[i]&&(i===2||filmTime<cuts[i+1]);
+    c.classList.toggle("active",active); c.style.setProperty("--p",pct+"%");
+    c.querySelector(".fill").style.width=pct+"%";
+    if(active) c.setAttribute("aria-current","step"); else c.removeAttribute("aria-current");
+  });
+}
+function controls() {
+  const playing=state==="playing",ended=state==="ended",p=$("#play");
+  p.setAttribute("aria-label",playing?"Pause film":ended?"Replay film":"Play film");
+  p.querySelector("use").setAttribute("href",playing?"#i-pause":ended?"#i-replay":"#i-play");
+}
+function startAt(t=0) {
+  audioSystem.unlock(); filmTime=t; afterTime=0; state="playing";
+  manualYaw=manualPitch=0; manualZoom=1; manualUntil=0; forceCut=true;
+  resetCues(); audioSystem.fans(0); lastStamp=performance.now(); controls();
+}
+function togglePlay() {
+  if(state==="playing") {
+    state="paused"; audioSystem.clear(); audioSystem.fans(0); controls();
+  } else if(state==="paused") {
+    audioSystem.unlock(); state="playing"; lastStamp=performance.now(); resetCues(); controls();
+  } else startAt(0);
+}
+$("#start").addEventListener("click",()=>startAt());
+$("#replay").addEventListener("click",()=>startAt());
+$("#play").addEventListener("click",togglePlay);
+chapters.forEach(c=>c.addEventListener("click",()=>startAt(Number(c.dataset.time))));
+$("#sound").addEventListener("click",()=>{
+  audioSystem.mute();
+  const b=$("#sound"),off=audioSystem.muted;
+  b.setAttribute("aria-label",off?"Enable sound":"Mute sound");
+  b.setAttribute("aria-pressed",String(off));
+  b.querySelector("use").setAttribute("href",off?"#i-mute":"#i-sound");
+  b.querySelector("span").textContent=off?"Muted":"Sound on";
+});
+document.addEventListener("keydown",e=>{
+  if(e.code==="Space"&&!e.repeat&&!e.target.closest("button")) { e.preventDefault(); togglePlay() }
+});
+const stage=$("#stage");
+stage.addEventListener("pointerdown",e=>{
+  if(e.target!==canvas||e.button!==0||drag) return;
+  drag={id:e.pointerId,x:e.clientX,y:e.clientY,travel:0};
+  canvas.setPointerCapture(e.pointerId); canvas.classList.add("dragging");
+});
+stage.addEventListener("pointermove",e=>{
+  if(!drag||drag.id!==e.pointerId) return;
+  drag.travel+=Math.hypot(e.clientX-drag.x,e.clientY-drag.y);
+  manualYaw-=(e.clientX-drag.x)*.006;
+  manualPitch=clamp(manualPitch+(e.clientY-drag.y)*.005,-1.25,1.25);
+  drag.x=e.clientX; drag.y=e.clientY; manualUntil=performance.now()/1000+2.7;
+});
+function release(e) {
+  if(drag&&drag.id===e.pointerId) {
+    const launch=e.type==="pointerup"&&drag.travel<4&&state==="ready";
+    drag=null; canvas.classList.remove("dragging"); manualUntil=performance.now()/1000+2.7;
+    if(launch) startAt();
+  }
+}
+stage.addEventListener("pointerup",release);
+stage.addEventListener("pointercancel",release);
+stage.addEventListener("lostpointercapture",release);
+stage.addEventListener("wheel",e=>{
+  if(e.target!==canvas) return;
+  e.preventDefault();
+  manualZoom=clamp(manualZoom*Math.exp(clamp(e.deltaY,-180,180)*.0011),.58,1.72);
+  manualUntil=performance.now()/1000+3.3;
+},{passive:false});
+document.addEventListener("visibilitychange",()=>{
+  lastStamp=performance.now();
+  if(document.hidden) { audioSystem.fans(0); audioSystem.clear() }
+  else if(state==="playing") resetCues();
+});
+
+function annotation(cam,w,h) {
+  const enabled=state==="ready"&&w>760&&!drag&&Math.abs(manualYaw)<.49&&Math.abs(manualPitch)<.26;
+  callout.hidden=!enabled;
+  if(!enabled) return;
+  const q=point(cam.vp,[-1.02,1.675,-.33]);
+  const x=(q[0]/q[3]+1)*w/2,y=(1-q[1]/q[3])*h/2;
+  const tx=Math.min(w-tag.offsetWidth-23,Math.max(x+.101*w,.805*w));
+  const ty=clamp(y-.207*h,22,h*.37);
+  tag.style.left=tx+"px"; tag.style.top=ty+"px";
+  const ey=ty+tag.offsetHeight/2;
+  lead.setAttribute("d","M"+x+" "+y+" L"+(tx-22)+" "+ey+" H"+tx);
+  pin.setAttribute("cx",x); pin.setAttribute("cy",y);
+}
+function tick(ms) {
+  requestAnimationFrame(tick);
+  const raw=lastStamp?Math.max(0,(ms-lastStamp)/1000):0;
+  lastStamp=ms;
+  if(document.hidden) return;
+  if(state==="playing") {
+    filmTime=Math.min(TOTAL,filmTime+raw); playCues();
+    if(filmTime>=TOTAL) { state="ended"; controls() }
+  } else if(state==="ended") afterTime+=raw;
+
+  const power=ramp(filmTime,POWER,POWER+1.92);
+  audioSystem.fans(state==="playing"||state==="ended"?power:0);
+  if(!gl&&ms-lastPaint<68) return;
+  const dt=Math.min(.16,Math.max(.001,(ms-lastPaint)/1000));
+  lastPaint=ms;
+  const w=Math.max(1,stage.clientWidth),h=Math.max(1,stage.clientHeight);
+  const dpr=gl?Math.min(window.devicePixelRatio||1,1.65,2160/w):Math.min(1,1200/w);
+  const bw=Math.max(1,Math.round(w*dpr)),bh=Math.max(1,Math.round(h*dpr));
+  if(canvas.width!==bw||canvas.height!==bh) { canvas.width=bw; canvas.height=bh }
+  const s=sceneAt(filmTime,ms/1000),cam=cameraFor(s,w,h,dt);
+  if(gl) {
+    const shadowKey=s.ready?"ready":s.present?"p"+s.index:(filmTime+afterTime).toFixed(2);
+    renderGL(cam,s.visible,filmTime+afterTime,power,shadowKey);
+  } else renderSoftware(cam,s.visible,power);
+  captions(s); progress(); annotation(cam,w,h);
+}
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>

@@ -1,0 +1,32 @@
+{
+  "verdict": "FAILS",
+  "started": true,
+  "progressing": false,
+  "diff_vs_start_screen": [
+    36.44,
+    36.48,
+    36.48,
+    36.48,
+    36.48,
+    36.48,
+    36.49,
+    36.48
+  ],
+  "diff_between_frames": [
+    0.64,
+    0.03,
+    0.03,
+    0.03,
+    0.03,
+    0.03,
+    0.03
+  ],
+  "uncaught_errors": [],
+  "console_errors": [
+    "console: TypeError: Cannot read properties of undefined (reading 'g')\n    at present (runs/glm-5.3-flash-max/index.html:990:29)\n    at timeline (runs/glm-5.3-flash-max/index.html:1039:31)\n    at async play (runs/glm-5.3-flash-max/index.html:1235:8)"
+  ],
+  "error_events": 1,
+  "seconds_observed": 60,
+  "start_clicked": "button:visible:has-text(\"start\")",
+  "renderer": "headless chromium, swiftshader (software)"
+}

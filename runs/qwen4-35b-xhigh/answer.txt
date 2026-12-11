@@ -1,0 +1,988 @@
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cerebro — AI Server Assembly</title>
+<style>
+  html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#05070a;
+    font-family:"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#dfe6ee;}
+  #app{position:fixed;inset:0;}
+  canvas{display:block;}
+  /* ---------- start overlay ---------- */
+  #start{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;
+    justify-content:center;cursor:pointer;background:radial-gradient(ellipse at 50% 40%,#0d1420 0%,#05070a 70%);}
+  #start h1{font-size:64px;letter-spacing:18px;margin:0 0 6px 0;font-weight:800;
+    background:linear-gradient(90deg,#7fd4ff,#b490ff,#7fffd8);-webkit-background-clip:text;background-clip:text;color:transparent;}
+  #start p{margin:4px 0;color:#8fa3b8;letter-spacing:2px;}
+  #startbtn{margin-top:34px;padding:16px 44px;font-size:18px;letter-spacing:3px;color:#bfe9ff;
+    background:rgba(60,140,200,.12);border:1px solid #3f7dab;border-radius:40px;}
+  #start:hover #startbtn{background:rgba(80,170,240,.22);box-shadow:0 0 30px rgba(90,180,255,.35);}
+  #start .hint{margin-top:22px;font-size:12px;color:#5c7086;letter-spacing:1px;}
+  /* ---------- HUD ---------- */
+  #phase{position:fixed;top:18px;left:22px;z-index:20;font-size:12px;letter-spacing:3px;color:#6fa8cf;
+    text-transform:uppercase;opacity:0;transition:opacity .5s;}
+  #label{position:fixed;z-index:20;pointer-events:none;opacity:0;transition:opacity .35s;
+    transform:translate(-50%,-130%);background:rgba(8,14,22,.78);border:1px solid rgba(110,190,255,.35);
+    border-left:3px solid #57c7ff;border-radius:6px;padding:10px 16px;backdrop-filter:blur(6px);
+    max-width:340px;box-shadow:0 6px 24px rgba(0,0,0,.5);}
+  #labelName{font-size:15px;font-weight:700;color:#eaf4ff;letter-spacing:.5px;}
+  #labelSpec{font-size:12px;color:#8fc9ee;margin-top:3px;letter-spacing:.4px;}
+  #titleCard{position:fixed;left:0;right:0;top:34%;z-index:30;text-align:center;pointer-events:none;
+    opacity:0;transition:opacity 1.6s;}
+  #titleCard h1{margin:0;font-size:56px;letter-spacing:22px;font-weight:800;
+    background:linear-gradient(90deg,#7fd4ff,#b490ff,#7fffd8);-webkit-background-clip:text;background-clip:text;color:transparent;}
+  #titleCard p{margin:14px 0 0 0;font-size:17px;letter-spacing:4px;color:#9fd8ff;}
+  #ui{position:fixed;right:18px;bottom:18px;z-index:40;display:flex;gap:10px;}
+  #ui button{padding:10px 18px;font-size:13px;letter-spacing:2px;color:#bfe9ff;cursor:pointer;
+    background:rgba(20,34,50,.7);border:1px solid #2f5a7d;border-radius:8px;}
+  #ui button:hover{background:rgba(40,70,100,.8);}
+  #replay{display:none;}
+</style>
+<script type="importmap">
+{ "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="app"></div>
+
+<div id="start">
+  <h1>CEREBRO</h1>
+  <p>AI SERVER — BUILD SEQUENCE</p>
+  <div id="startbtn">▶ &nbsp;CLICK TO START</div>
+  <div class="hint">sound on · drag to orbit · scroll to zoom</div>
+</div>
+
+<div id="phase"></div>
+<div id="label"><div id="labelName"></div><div id="labelSpec"></div></div>
+<div id="titleCard"><h1>CEREBRO</h1><p>4× RTX PRO 6000 · 384 GB VRAM · 256 GB RAM</p></div>
+<div id="ui">
+  <button id="mute">🔊 SOUND</button>
+  <button id="replay">⟲ REPLAY</button>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+
+/* ============================================================
+   RENDERER / SCENE
+============================================================ */
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.08;
+document.getElementById('app').appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x05070a);
+scene.fog = new THREE.Fog(0x05070a, 20, 46);
+
+const camera = new THREE.PerspectiveCamera(45, innerWidth/innerHeight, .1, 200);
+camera.position.set(9,5.5,11);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.dampingFactor = .08;
+controls.minDistance = 3; controls.maxDistance = 26;
+controls.maxPolarAngle = 1.52;
+controls.target.set(0,1.2,0);
+
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), .05).texture;
+
+scene.add(new THREE.HemisphereLight(0x8fb4d8, 0x0a0c10, .35));
+const key = new THREE.DirectionalLight(0xfff2e0, 2.4);
+key.position.set(6,9,5); key.castShadow = true;
+key.shadow.mapSize.set(2048,2048);
+key.shadow.camera.left=-8; key.shadow.camera.right=8;
+key.shadow.camera.top=8; key.shadow.camera.bottom=-8;
+key.shadow.camera.far=30; key.shadow.bias=-0.0004;
+scene.add(key);
+const rim = new THREE.PointLight(0x55aaff, 30, 30); rim.position.set(-7,4,-6); scene.add(rim);
+const rim2 = new THREE.PointLight(0xff9955, 16, 26); rim2.position.set(7,2.5,6); scene.add(rim2);
+
+/* ground */
+const ground = new THREE.Mesh(new THREE.CircleGeometry(40,64),
+  new THREE.MeshStandardMaterial({color:0x0a0d12, roughness:.95, metalness:0}));
+ground.rotation.x = -Math.PI/2; ground.receiveShadow = true; scene.add(ground);
+const table = new THREE.Mesh(new THREE.CylinderGeometry(6.5,6.8,.12,64),
+  new THREE.MeshStandardMaterial({color:0x11161d, roughness:.6, metalness:.4}));
+table.position.y = -.06; table.receiveShadow = true; scene.add(table);
+const grid = new THREE.GridHelper(60, 60, 0x14344a, 0x0c1826);
+grid.position.y = .005; grid.material.transparent = true; grid.material.opacity = .5; scene.add(grid);
+
+/* ============================================================
+   MATERIALS & HELPERS
+============================================================ */
+const M = {
+  alu:    new THREE.MeshStandardMaterial({color:0xb9bfc7, metalness:.85, roughness:.34}),
+  aluD:   new THREE.MeshStandardMaterial({color:0x7e858d, metalness:.8,  roughness:.45}),
+  steel:  new THREE.MeshStandardMaterial({color:0x565c64, metalness:.9,  roughness:.42}),
+  dark:   new THREE.MeshStandardMaterial({color:0x14161a, metalness:.4,  roughness:.6}),
+  black:  new THREE.MeshStandardMaterial({color:0x0c0d10, metalness:.3,  roughness:.55}),
+  pcb:    new THREE.MeshStandardMaterial({color:0x0a1712, metalness:.2,  roughness:.45}),
+  gold:   new THREE.MeshStandardMaterial({color:0xc9a227, metalness:1,   roughness:.28}),
+  copper: new THREE.MeshStandardMaterial({color:0xb87333, metalness:1,   roughness:.3}),
+  silver: new THREE.MeshStandardMaterial({color:0xd7dade, metalness:1,   roughness:.22}),
+  hole:   new THREE.MeshStandardMaterial({color:0x05060a, metalness:0,   roughness:1}),
+  nFrame: new THREE.MeshStandardMaterial({color:0x5d5142, metalness:.05, roughness:.85}),
+  nBlade: new THREE.MeshStandardMaterial({color:0xc9b895, metalness:.05, roughness:.7}),
+  radFin: new THREE.MeshStandardMaterial({color:0x1b1e24, metalness:.6,  roughness:.5}),
+  tube:   new THREE.MeshStandardMaterial({color:0x22262c, metalness:.2,  roughness:.45}),
+  cable:  new THREE.MeshStandardMaterial({color:0x101114, metalness:.15, roughness:.55}),
+  cableR: new THREE.MeshStandardMaterial({color:0x3a0d12, metalness:.15, roughness:.55}),
+};
+const ledMat = c => new THREE.MeshStandardMaterial({color:0x0a0f14, emissive:c, emissiveIntensity:0, roughness:.4});
+const leds = [];
+
+function box(w,h,d,mat,x=0,y=0,z=0,parent){
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), mat);
+  m.position.set(x,y,z); if(parent) parent.add(m); return m;
+}
+function cyl(rt,rb,h,mat,x=0,y=0,z=0,parent,seg=24){
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,seg), mat);
+  m.position.set(x,y,z); if(parent) parent.add(m); return m;
+}
+function textPlane(text,w,h,{fg='#dfe6ee',px=.55}={}){
+  const c = document.createElement('canvas');
+  c.width = 1024; c.height = Math.max(32, Math.round(1024*h/w));
+  const g = c.getContext('2d');
+  g.fillStyle = fg;
+  g.font = `700 ${Math.round(c.height*px*2)}px "Segoe UI",Arial`;
+  g.textAlign='center'; g.textBaseline='middle';
+  g.fillText(text, c.width/2, c.height/2);
+  const t = new THREE.CanvasTexture(c); t.anisotropy = 4;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w,h),
+    new THREE.MeshBasicMaterial({map:t, transparent:true, depthWrite:false}));
+  return m;
+}
+
+/* ---------- fan builder (faces +Z) ---------- */
+function buildFan(s, frameMat=M.nFrame, bladeMat=M.nBlade){
+  const g = new THREE.Group();
+  const bw = s*.09, d = s*.22;
+  box(s,bw,d,frameMat, 0,(s-bw)/2,0, g);
+  box(s,bw,d,frameMat, 0,-(s-bw)/2,0, g);
+  box(bw,s-2*bw,d,frameMat, -(s-bw)/2,0,0, g);
+  box(bw,s-2*bw,d,frameMat,  (s-bw)/2,0,0, g);
+  for(const [cx,cy] of [[1,1],[1,-1],[-1,1],[-1,-1]]){
+    const h = cyl(s*.04,s*.04,d+.02,M.hole, cx*(s/2-bw/2),cy*(s/2-bw/2),0,g);
+    h.rotation.x = Math.PI/2;
+  }
+  const hub = cyl(s*.17,s*.17,d*.85,bladeMat,0,0,0,g); hub.rotation.x = Math.PI/2;
+  const cap = cyl(s*.1,s*.1,d*.9,M.dark,0,0,0,g); cap.rotation.x = Math.PI/2;
+  const bg = new THREE.Group();
+  const n = 9;
+  for(let i=0;i<n;i++){
+    const piv = new THREE.Group(); piv.rotation.z = i/n*Math.PI*2;
+    const bl = new THREE.Mesh(new THREE.BoxGeometry(s*.31, s*.014, s*.17), bladeMat);
+    bl.position.x = s*.315; bl.rotation.x = .6; piv.add(bl); bg.add(piv);
+  }
+  g.add(bg);
+  g.userData.blades = bg;
+  return g;
+}
+const spinners = []; // {obj,axis,speed,dir}
+function addSpinner(fan, axis='z', speed=1, dir=1){
+  spinners.push({obj:fan.userData.blades, axis, speed, dir});
+}
+
+/* ============================================================
+   PART BUILDERS  (each group origin = part center)
+============================================================ */
+const world = new THREE.Group(); scene.add(world);
+let chassisLid = null;
+
+/* ---------- 1. chassis ---------- */
+function buildChassis(){
+  const g = new THREE.Group();
+  box(4.8,.08,6.2,M.alu, 0,-1.16,0, g);                       // floor
+  box(.07,2.4,6.2,M.alu, -2.365,0,0, g);                      // side walls
+  box(.07,2.4,6.2,M.alu,  2.365,0,0, g);
+  box(4.8,2.4,.07,M.aluD, 0,0,-3.065, g);                     // rear wall
+  box(4.8,2.4,.07,M.alu,  0,0, 3.065, g);                     // front wall
+  for(const x of [-1.6,0,1.6]) for(const y of [-.58,.58]){    // fan recesses
+    const r = cyl(.52,.52,.03,M.hole, x,y,3.02,g,32); r.rotation.x = Math.PI/2;
+  }
+  box(4.8,.1,.1,M.dark, 0,-1.14,3.09, g);                     // bezel trims
+  box(4.8,.1,.1,M.dark, 0, 1.14,3.09, g);
+  for(const sx of [-1,1]){                                    // rack ears
+    box(.3,2.4,.06,M.alu, sx*2.55,0,3.1, g);
+    for(const y of [-.95,-.35,.35,.95]){
+      const h = cyl(.045,.045,.08,M.hole, sx*2.55,y,3.1,g); h.rotation.x = Math.PI/2;
+    }
+  }
+  for(const [x,z] of [[-2.05,2.7],[2.05,2.7],[-2.05,-2.7],[2.05,-2.7]])
+    cyl(.12,.14,.1,M.dark, x,-1.24,z,g);                      // feet
+  for(let i=0;i<7;i++)                                        // rear vents
+    box(.5,.06,.02,M.hole, -1.6+i*.53, .85, -3.105, g);
+  // front LED strip + power button
+  const strip = ledMat(0x33ccff); leds.push(strip);
+  box(1.3,.05,.03,strip, -1.5,-1.02,3.1, g);
+  const pb = cyl(.08,.08,.06,M.silver, 2.05,-.95,3.1,g); pb.rotation.x = Math.PI/2;
+  const pbl = ledMat(0x33ccff); leds.push(pbl);
+  const pbd = cyl(.04,.04,.07,pbl, 2.05,-.95,3.105,g); pbd.rotation.x = Math.PI/2;
+  // motherboard standoffs (world->local: subtract chassis final (0,1.2,0))
+  for(const [x,z] of [[-2.15,-2.8],[-2.15,-1.6],[-2.15,-.4],[-.875,-.4],
+                      [.4,-2.8],[.4,-1.6],[.4,-.4],[-.875,-2.8]])
+    cyl(.05,.05,.37,M.gold, x,-.935,z,g);
+  // lid (separate, animated)
+  chassisLid = new THREE.Group();
+  box(4.8,.06,6.2,M.alu, 0,0,0, chassisLid);
+  box(.9,.05,.25,M.dark, -1.2,-.04,2.2, chassisLid);
+  box(.9,.05,.25,M.dark,  1.2,-.04,2.2, chassisLid);
+  chassisLid.position.set(0,1.2,0);
+  g.add(chassisLid);
+  const lbl = textPlane('CEREBRO · RM52', 1.9,.3,{fg:'#9fb6c9'});
+  lbl.position.set(1.4,1.0,3.101); g.add(lbl);
+  return g;
+}
+
+/* ---------- 2. mainboard ---------- */
+function buildBoard(){
+  const g = new THREE.Group();
+  box(2.85,.06,2.72,M.pcb, 0,0,0, g);
+  const silk = textPlane('PRO WS WRX90E-SAGE SE', 1.7,.32,{fg:'#cfd8de'});
+  silk.rotation.x = -Math.PI/2; silk.position.set(-.3,.035,1.12); g.add(silk);
+  // sTR5 socket
+  box(.72,.07,.72,M.dark, -.475,.065,-.31, g);
+  box(.64,.05,.64,M.silver, -.475,.11,-.31, g);
+  box(.55,.03,.55,M.hole,  -.475,.135,-.31, g);
+  // DIMM slots (8)
+  for(const x of [-1.075,.125]) for(const z of [.17,-.09,-.35,-.61]){
+    box(.13,.1,1.35,M.black, x,.08,z, g);
+    box(.14,.02,1.36,M.silver, x,.13,z, g);
+  }
+  // 7 PCIe 5.0 slots
+  for(let i=0;i<7;i++){
+    const z = 1.09 - i*.25;
+    box(1.2,.1,.14,M.black, .875,.08,z, g);
+    box(.06,.11,.16,M.silver, 1.44,.085,z, g);
+  }
+  // VRM heatsinks
+  box(1.5,.24,.17,M.steel, .2,.15,-1.24, g);
+  for(let i=0;i<9;i++) box(.12,.05,.19,M.dark, -.42+i*.155,.29,-1.24, g);
+  box(.28,.24,.9,M.steel, -.85,.15,.55, g);
+  // chipset
+  box(.55,.2,.55,M.dark, .55,.13,.85, g);
+  box(.4,.04,.4,M.copper, .55,.24,.85, g);
+  // rear IO shroud
+  box(1.5,.5,.1,M.silver, -.35,.28,-1.3, g);
+  // M.2 slot plates (left rear)
+  for(let i=0;i<3;i++) box(.24,.02,.8,M.dark, -1.28,.045+i*.11,-1.0, g);
+  return g;
+}
+
+/* ---------- 3. CPU ---------- */
+function buildCPU(){
+  const g = new THREE.Group();
+  box(.6,.035,.6,new THREE.MeshStandardMaterial({color:0x0d3320,roughness:.5}), 0,-.03,0, g);
+  box(.55,.07,.55,M.silver, 0,.02,0, g);
+  const t = textPlane('THREADRIPER PRO', .44,.1,{fg:'#5a6068',px:.5});
+  t.rotation.x = -Math.PI/2; t.position.y = .056; g.add(t);
+  return g;
+}
+
+/* ---------- 4. RAM (8 sticks) ---------- */
+function buildRAM(){
+  const g = new THREE.Group();
+  const sticks = [];
+  for(const x of [-1.075,.125]) for(const z of [.17,-.09,-.35,-.61]){
+    const s = new THREE.Group();
+    box(.09,1.2,.3,M.dark, 0,0,0, s);
+    box(.1,.07,.32,M.silver, 0,.6,0, s);
+    box(.095,.5,.06,M.black, 0,-.1,.16, s);
+    const t = textPlane('32GB DDR5-5600 ECC', .5,.07,{fg:'#aab6c2'});
+    t.rotation.y = Math.PI/2; t.rotation.z = Math.PI/2; t.position.set(.047,0,0); s.add(t);
+    s.position.set(x,.72,z);
+    s.userData.base = s.position.clone();
+    g.add(s); sticks.push(s);
+  }
+  g.userData.sticks = sticks;
+  return g;
+}
+
+/* ---------- 5. GPUs (4) ---------- */
+function buildGPU(withRiser){
+  const g = new THREE.Group();
+  box(1.1,.05,2.55,M.pcb, 0,-.06,0, g);                       // pcb
+  box(1.15,.2,2.6,M.dark, 0,.06,0, g);                        // shroud
+  box(1.16,.02,2.61,M.black, 0,.17,0, g);
+  box(.05,.01,1.7,M.silver, -.35,.18,-.2, g);                 // accent lines
+  box(.05,.01,1.7,M.silver, -.22,.18,-.2, g);
+  const ring = cyl(.42,.42,.06,M.black, 0,.19,.85,g,32);
+  const bg = new THREE.Group();                               // blower
+  const hub = cyl(.13,.13,.08,M.silver,0,0,0,bg);
+  for(let i=0;i<11;i++){
+    const piv = new THREE.Group(); piv.rotation.y = i/11*Math.PI*2;
+    const bl = new THREE.Mesh(new THREE.BoxGeometry(.26,.012,.09),M.steel);
+    bl.position.x = .26; bl.rotation.x = .7; piv.add(bl); bg.add(piv);
+  }
+  bg.position.set(0,.2,.85); g.add(bg);
+  g.userData.blades = bg;
+  box(.7,.03,.14,M.gold, 0,-.095,-1.15, g);                   // gold fingers
+  box(.26,.1,.16,M.black, .3,.12,-1.1, g);                    // power conn
+  const gl = ledMat(0x33ccff); leds.push(gl);
+  box(.06,.02,.3,gl, -.5,.185,-1.0, g);
+  const t = textPlane('RTX PRO 6000', .95,.2,{fg:'#c8d2dc'});
+  t.rotation.x = -Math.PI/2; t.position.set(.15,.185,-.25); t.rotation.z = Math.PI/2; g.add(t);
+  if(withRiser){                                              // riser base under the stack
+    box(1.25,.5,2.6,M.black, 0,-.45,0, g);
+    for(let i=0;i<4;i++) box(.7,.04,.16,M.gold, 0,-.18,-1.05+i*.0, g);
+  }
+  return g;
+}
+
+/* ---------- 6. AIO ---------- */
+function buildAIO(){
+  const g = new THREE.Group();                                // origin = radiator center
+  box(3.6,1.2,.2,M.radFin, 0,0,0, g);                         // radiator core
+  for(let i=0;i<36;i++) box(.06,1.16,.22,M.dark, -1.75+i*.1,0,0, g);
+  box(.1,1.2,.24,M.dark, -1.82,0,0, g);
+  box(.1,1.2,.24,M.dark,  1.82,0,0, g);
+  const radFans = [];
+  for(const x of [-1.17,0,1.17]){
+    const f = buildFan(1.05); f.position.set(x,0,-.26); f.rotation.y = Math.PI;
+    g.add(f); radFans.push(f); addSpinner(f,'z',1.15,-1);
+  }
+  // pump block (local coords: world pump (-1.35,.80,-1.9), origin (0,1.2,2.55))
+  const pump = new THREE.Group();
+  cyl(.42,.45,.24,M.black, 0,0,0, pump,32);
+  cyl(.4,.4,.03,M.dark, 0,.13,0, pump,32);
+  const pr = ledMat(0x33ccff); leds.push(pr);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(.33,.025,10,40),pr);
+  ring.rotation.x = Math.PI/2; ring.position.y = .135; pump.add(ring);
+  for(let i=0;i<4;i++){
+    const a = i/4*Math.PI*2+.6;
+    cyl(.03,.03,.05,M.silver, Math.cos(a)*.38,-.12,Math.sin(a)*.38, pump);
+  }
+  pump.position.set(-1.35,-.4,-4.45); g.add(pump);
+  // tubes: world path -> local (subtract origin)
+  const mkTube = pts => {
+    const cur = new THREE.CatmullRomCurve3(pts.map(p=>new THREE.Vector3(...p).sub(new THREE.Vector3(0,1.2,2.55))));
+    g.add(new THREE.Mesh(new THREE.TubeGeometry(cur,48,.05,8,false),M.tube));
+  };
+  mkTube([[-1.5,.85,-1.8],[-1.85,1.55,-1.5],[-2.08,1.9,-.3],[-2.08,1.92,1.4],[-1.8,1.7,2.35],[-1.55,1.66,2.42]]);
+  mkTube([[-1.2,.85,-1.8],[-1.55,1.6,-1.45],[-1.9,1.98,-.2],[-1.9,2.0,1.5],[-1.62,1.75,2.35],[-1.38,1.66,2.42]]);
+  cyl(.07,.07,.12,M.silver, -1.55,1.66-1.2,2.42-2.55+ .0, g).rotation.x = .6;
+  g.userData.radFans = radFans;
+  return g;
+}
+
+/* ---------- 7. PSU ---------- */
+function buildPSU(){
+  const g = new THREE.Group();
+  box(1.4,.86,1.4,M.steel, 0,0,0, g);
+  box(1.42,.06,1.42,M.dark, 0,.4,0, g);
+  const grill = cyl(.55,.55,.02,M.hole, 0,.44,0,g,32);
+  for(const r of [.2,.35,.5]){
+    const t = new THREE.Mesh(new THREE.TorusGeometry(r,.015,8,40),M.dark);
+    t.rotation.x = Math.PI/2; t.position.y = .45; g.add(t);
+  }
+  for(let i=0;i<4;i++){
+    const a = i/4*Math.PI;
+    const b = box(1.06,.015,.03,M.dark, 0,.452,0, g); b.rotation.y = a;
+  }
+  box(.3,.14,.06,M.black, -.4,-.2,.71, g);                    // switch area
+  const sw = ledMat(0x33ff66); leds.push(sw);
+  box(.08,.06,.07,sw, -.4,-.2,.72, g);
+  box(.35,.18,.1,M.dark, .35,-.25,.68, g);                    // AC inlet
+  const t = textPlane('SEASONIC PRIME PX-2200', 1.1,.16,{fg:'#c3ccd4'});
+  t.position.set(0,.12,.711); g.add(t);
+  return g;
+}
+
+/* ---------- 8. SSDs (3, vertical stack) ---------- */
+function buildSSD(){
+  const g = new THREE.Group();
+  const names = ['990 PRO 1TB','990 2TB','T705 4TB'];
+  const drives = [];
+  for(let i=0;i<3;i++){
+    const d = new THREE.Group();
+    box(.2,.02,.8,M.pcb, 0,0,0, d);
+    box(.22,.06,.72,i===2?M.copper:M.dark, 0,.05,0, d);
+    const t = textPlane(names[i], .5,.07,{fg:'#d6dde4'});
+    t.rotation.y = -Math.PI/2; t.position.x = .12; d.add(t);
+    d.position.set(0,.09+i*.11,0);
+    d.userData.base = d.position.clone();
+    g.add(d); drives.push(d);
+  }
+  g.userData.drives = drives;
+  return g;
+}
+
+/* ---------- 9. fans + hubs ---------- */
+function buildFans(){
+  const g = new THREE.Group();                                // children at world coords
+  const fans = [];
+  for(const x of [-1.6,0,1.6]) for(const y of [-.58,.58]){
+    const f = buildFan(1.0);
+    f.position.set(x, 1.2+y, 2.9);
+    g.add(f); fans.push(f); addSpinner(f,'z',1,-1);
+  }
+  const rear = buildFan(1.4);
+  rear.position.set(1.35,1.65,-2.9); rear.rotation.y = Math.PI;
+  g.add(rear); fans.push(rear); addSpinner(rear,'z',1.25,1);
+  g.userData.fans = fans;
+  return g;
+}
+function buildHubs(){
+  const g = new THREE.Group();
+  const hubs = [];
+  for(const x of [1.1,1.8]){
+    const h = new THREE.Group();
+    box(.55,.13,.35,M.dark, 0,0,0, h);
+    for(let i=0;i<6;i++) box(.06,.05,.05,M.silver, -.2+i*.08,.08,-.1, h);
+    const l = ledMat(0xffaa33); leds.push(l);
+    box(.05,.03,.05,l, .2,.08,.1, h);
+    h.position.set(x,1.02,-2.45);
+    h.userData.base = h.position.clone();
+    g.add(h); hubs.push(h);
+  }
+  g.userData.hubs = hubs;
+  return g;
+}
+
+/* ---------- 10. cables ---------- */
+function buildCables(){
+  const g = new THREE.Group();
+  const mk = (pts,r,mat)=>{
+    const cur = new THREE.CatmullRomCurve3(pts.map(p=>new THREE.Vector3(...p)));
+    const geo = new THREE.TubeGeometry(cur,48,r,6,false);
+    const m = new THREE.Mesh(geo,mat);
+    m.userData.full = geo.index.count; geo.setDrawRange(0,0);
+    g.add(m); return m;
+  };
+  const cables = [
+    mk([[1.2,.95,-2.4],[.4,1.35,-2.85],[-.9,1.15,-2.9],[-1.35,.62,-2.6],[-1.35,.56,-2.2]],.05,M.cableR), // EPS
+    mk([[1.75,.95,-2.3],[2.15,1.25,-1.2],[1.4,.75,-.6],[.62,.56,-.5]],.055,M.cable),                      // 24-pin
+    mk([[1.45,.9,-1.45],[1.5,1.0,-1.2],[1.4,.85,-1.0],[1.35,.8,-.95]],.04,M.cable),                       // GPU1
+    mk([[1.45,.9,-1.45],[1.6,1.1,-1.15],[1.5,1.2,-1.0],[1.35,1.18,-.95]],.04,M.cable),                    // GPU2
+    mk([[1.45,.9,-1.45],[1.7,1.2,-1.1],[1.55,1.58,-1.0],[1.35,1.56,-.95]],.04,M.cable),                   // GPU3
+    mk([[1.45,.9,-1.45],[1.8,1.3,-1.05],[1.6,1.96,-.98],[1.35,1.94,-.95]],.04,M.cable),                   // GPU4
+    mk([[.1,.58,-.5],[.5,.7,-.6],[.85,.68,-.75],[.98,.66,-.85]],.018,M.tube),                             // data x4
+    mk([[.1,.58,-1.0],[.5,.75,-1.0],[.9,1.05,-.9],[.98,1.04,-.85]],.018,M.tube),
+    mk([[.1,.58,-1.5],[.5,.8,-1.3],[.9,1.42,-.92],[.98,1.42,-.85]],.018,M.tube),
+    mk([[.1,.58,-2.0],[.55,.9,-1.6],[.95,1.8,-.95],[.98,1.8,-.85]],.018,M.tube),
+  ];
+  g.userData.cables = cables;
+  return g;
+}
+
+/* ============================================================
+   PART REGISTRY
+============================================================ */
+const V = (x,y,z)=>new THREE.Vector3(x,y,z);
+const parts = {};
+function reg(key, group, final, ds, shot, off){
+  group.position.copy(final); group.visible = false;
+  world.add(group);
+  parts[key] = {g:group, final, ds, shot, off, spin:0};
+}
+const gpuPos = [V(1.35,.78,.35),V(1.35,1.16,.35),V(1.35,1.54,.35),V(1.35,1.92,.35)];
+
+reg('chassis', buildChassis(), V(0,1.2,0), .8,
+  [[7,3.6,9],[0,1.1,0]], V(5,3,6));
+reg('board', buildBoard(), V(-.875,.48,-1.59), 1,
+  [[1.6,5,3.6],[-.9,.5,-1.6]], V(3,3,4));
+reg('cpu', buildCPU(), V(-1.35,.63,-1.9), 2.2,
+  [[.7,2.5,.5],[-1.35,.65,-1.9]], V(1.6,2,2.2));
+reg('ram', buildRAM(), V(-.875,.51,-1.59), 1.4,
+  [[1.2,2.9,-.1],[-1.35,.95,-1.9]], V(3,2.5,3));
+const gpuGroups = [];
+for(let i=0;i<4;i++){
+  const g = buildGPU(i===0);
+  addSpinner(g,'y',1.4,1);
+  parts['gpu'+i] = {g, final:gpuPos[i], ds:1.1, shot:[[4.8,3.4,3.6],[1.35,1.3,.3]], off:V(2.6,2,3.6), spin:0};
+  g.position.copy(gpuPos[i]); g.visible=false; world.add(g); gpuGroups.push(g);
+}
+reg('gpu', gpuGroups[0], gpuPos[0], 1.1, parts.gpu0.shot, parts.gpu0.off); // label proxy
+reg('aio', buildAIO(), V(0,1.2,2.55), .9,
+  [[2.6,2.6,7],[0,1.2,1.6]], V(-2,2.5,5));
+reg('psu', buildPSU(), V(1.45,.51,-2.1), 1,
+  [[4.4,2.8,.2],[1.45,.6,-2.1]], V(3,2,3));
+reg('ssd', buildSSD(), V(-2.155,.51,-2.59), 2,
+  [[.2,2.3,-.8],[-2.1,.65,-2.6]], V(-2,2,3));
+reg('fans', buildFans(), V(0,0,0), 1,
+  [[-3.6,2.2,7.6],[0,1.2,1.2]], V(0,1,4));
+reg('hubs', buildHubs(), V(0,0,0), 2.2,
+  [[3.4,2.6,-.4],[1.45,1,-2.3]], V(2,1.6,2));
+const cablesG = buildCables(); cablesG.visible=false; world.add(cablesG);
+
+world.traverse(o=>{ if(o.isMesh){ o.castShadow=true; o.receiveShadow=true; } });
+
+/* ============================================================
+   LABEL / PHASE HUD
+============================================================ */
+const labelEl = document.getElementById('label');
+const labelName = document.getElementById('labelName');
+const labelSpec = document.getElementById('labelSpec');
+const phaseEl = document.getElementById('phase');
+const titleEl = document.getElementById('titleCard');
+const labelAnchor = V(0,2,0);
+let labelOn = false;
+function showLabel(name,spec,anchor){
+  labelName.textContent = name; labelSpec.textContent = spec;
+  labelAnchor.copy(anchor); labelEl.style.opacity = 1; labelOn = true;
+}
+function hideLabel(){ labelEl.style.opacity = 0; labelOn = false; }
+function setPhase(t){ phaseEl.textContent = t; phaseEl.style.opacity = 1; }
+
+/* ============================================================
+   AUDIO (Web Audio API, fully procedural)
+============================================================ */
+let AC=null, master=null, musicG=null, muted=false, fanNodes=null, musicTimer=null;
+let noiseBuf=null;
+function initAudio(){
+  AC = new (window.AudioContext||window.webkitAudioContext)();
+  master = AC.createGain(); master.gain.value = .85; master.connect(AC.destination);
+  musicG = AC.createGain(); musicG.gain.value = .15; musicG.connect(master);
+  const len = AC.sampleRate*2;
+  noiseBuf = AC.createBuffer(1,len,AC.sampleRate);
+  const d = noiseBuf.getChannelData(0);
+  for(let i=0;i<len;i++) d[i] = Math.random()*2-1;
+  startMusic();
+}
+function tone(f,{type='sine',t=.2,g=.2,a=.005,delay=0,slideTo=null}={}){
+  if(!AC) return;
+  const o = AC.createOscillator(), gn = AC.createGain();
+  o.type = type; o.frequency.value = f;
+  const t0 = AC.currentTime+delay;
+  if(slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t0+t);
+  gn.gain.setValueAtTime(0,t0);
+  gn.gain.linearRampToValueAtTime(g,t0+a);
+  gn.gain.exponentialRampToValueAtTime(.0001,t0+t);
+  o.connect(gn); gn.connect(master); o.start(t0); o.stop(t0+t+.1);
+}
+function noise({t=.1,g=.2,f=1000,q=1,type='bandpass',delay=0,slideTo=null}={}){
+  if(!AC) return;
+  const s = AC.createBufferSource(); s.buffer = noiseBuf; s.loop = true;
+  const fl = AC.createBiquadFilter(); fl.type=type; fl.frequency.value=f; fl.Q.value=q;
+  const t0 = AC.currentTime+delay;
+  if(slideTo) fl.frequency.exponentialRampToValueAtTime(slideTo,t0+t);
+  const gn = AC.createGain();
+  gn.gain.setValueAtTime(0,t0); gn.gain.linearRampToValueAtTime(g,t0+.008);
+  gn.gain.exponentialRampToValueAtTime(.0001,t0+t);
+  s.connect(fl); fl.connect(gn); gn.connect(master); s.start(t0); s.stop(t0+t+.1);
+}
+const sClick = ()=>{ noise({t:.03,g:.22,f:5000,type:'highpass'}); tone(170,{t:.09,g:.28}); tone(2300,{type:'square',t:.03,g:.035}); };
+const sThunk = ()=>{ tone(85,{t:.25,g:.38,slideTo:52}); noise({t:.12,g:.22,f:260,type:'lowpass'}); };
+const sScrew = (n=4)=>{ for(let i=0;i<n;i++){ noise({t:.04,g:.1,f:2300,delay:i*.09}); tone(290,{type:'sawtooth',t:.05,g:.018,delay:i*.09}); } };
+const sZip   = ()=>{ for(let i=0;i<6;i++) noise({t:.03,g:.07,f:2800+i*320,delay:i*.05}); };
+const sSlide = ()=>{ noise({t:.5,g:.1,f:600,type:'lowpass',slideTo:180}); };
+const sPlug  = ()=>{ tone(420,{type:'square',t:.05,g:.06}); noise({t:.04,g:.14,f:3800,type:'highpass'}); };
+function sPower(){
+  if(!AC) return;
+  noise({t:.06,g:.3,f:2500,type:'highpass'});                       // relay
+  tone(50,{t:4,g:.16,a:.5}); tone(100,{t:4,g:.07,a:.6});
+  const s = AC.createBufferSource(); s.buffer=noiseBuf; s.loop=true;
+  const f = AC.createBiquadFilter(); f.type='bandpass'; f.Q.value=1.1;
+  f.frequency.setValueAtTime(180,AC.currentTime);
+  f.frequency.exponentialRampToValueAtTime(950,AC.currentTime+2.6);
+  const g = AC.createGain();
+  g.gain.setValueAtTime(0,AC.currentTime);
+  g.gain.linearRampToValueAtTime(.1,AC.currentTime+2.6);
+  g.gain.linearRampToValueAtTime(.05,AC.currentTime+5);
+  s.connect(f); f.connect(g); g.connect(master); s.start();
+  const o = AC.createOscillator(); o.type='sawtooth';
+  o.frequency.setValueAtTime(58,AC.currentTime);
+  o.frequency.exponentialRampToValueAtTime(175,AC.currentTime+2.6);
+  const og = AC.createGain();
+  og.gain.setValueAtTime(0,AC.currentTime);
+  og.gain.linearRampToValueAtTime(.022,AC.currentTime+2.2);
+  og.gain.linearRampToValueAtTime(.01,AC.currentTime+5);
+  o.connect(og); og.connect(master); o.start();
+  fanNodes = {s,g,o,og};
+  tone(660,{t:.5,g:.045,delay:.35}); tone(990,{t:.8,g:.035,delay:.55});
+}
+function stopFanSound(){
+  if(fanNodes&&AC){
+    try{
+      fanNodes.g.gain.linearRampToValueAtTime(0,AC.currentTime+.4);
+      fanNodes.og.gain.linearRampToValueAtTime(0,AC.currentTime+.4);
+      fanNodes.s.stop(AC.currentTime+.5); fanNodes.o.stop(AC.currentTime+.5);
+    }catch(e){}
+    fanNodes=null;
+  }
+}
+function startMusic(){
+  const chords = [[110,164.81,220,329.63],[98,146.83,196,293.66],[87.31,130.81,174.61,261.63],[103.83,155.56,207.65,311.13]];
+  let ci = 0;
+  const oscs = chords[0].map((f,i)=>{
+    const o = AC.createOscillator(); o.type = i<2?'triangle':'sine'; o.frequency.value=f;
+    const g = AC.createGain(); g.gain.value=0;
+    o.connect(g); g.connect(musicG); o.start();
+    return {o,g};
+  });
+  oscs.forEach(({g},i)=>g.gain.linearRampToValueAtTime(i<2?.05:.026,AC.currentTime+4));
+  musicTimer = setInterval(()=>{
+    ci=(ci+1)%chords.length;
+    chords[ci].forEach((f,i)=>{
+      oscs[i].o.frequency.cancelScheduledValues(AC.currentTime);
+      oscs[i].o.frequency.setValueAtTime(oscs[i].o.frequency.value,AC.currentTime);
+      oscs[i].o.frequency.linearRampToValueAtTime(f,AC.currentTime+4);
+    });
+  },9000);
+}
+
+/* ============================================================
+   TWEEN ENGINE + CAMERA AUTO
+============================================================ */
+const tweens = [];
+const easeIO = p=>p<.5?2*p*p:1-Math.pow(-2*p+2,2)/2;
+const easeO  = p=>1-Math.pow(1-p,3);
+function tw(dur,onU,{ease=easeIO,onC=null}={}){
+  return new Promise(res=>tweens.push({t:0,dur,onU,ease,onC,res}));
+}
+function clearTweens(){ tweens.length = 0; }
+
+const autoCam = {pos:V(9,5.5,11), tgt:V(0,1.2,0)};
+let lastInteract = -10, userHold = false, orbitMode = false, orbitA = 0;
+controls.addEventListener('start',()=>{ userHold=true; });
+controls.addEventListener('end',()=>{ userHold=false; lastInteract=performance.now()/1000; });
+function moveCam(p,t,dur=1.4){
+  const p0=autoCam.pos.clone(), t0=autoCam.tgt.clone();
+  const p1=V(...p), t1=V(...t);
+  return tw(dur,q=>{ autoCam.pos.lerpVectors(p0,p1,q); autoCam.tgt.lerpVectors(t0,t1,q); });
+}
+
+/* ============================================================
+   SEQUENCE HELPERS
+============================================================ */
+let currentRun = 0;
+const ABORT = Symbol('abort');
+const sleep = s=>new Promise(r=>setTimeout(r,s*1000));
+
+async function install(P, off, dur=1.1){
+  const to = P.final.clone(), from = to.clone().add(off);
+  P.g.visible = true; P.g.scale.setScalar(1);
+  P.g.position.copy(from);
+  await tw(dur,p=>{
+    P.g.position.lerpVectors(from,to,p);
+    P.g.position.y += Math.sin(p*Math.PI)*.35;
+  });
+  P.g.position.copy(to);
+}
+async function flyChild(child, off, dur=.4){
+  const to = child.userData.base.clone();
+  const from = to.clone().add(off);
+  child.position.copy(from);
+  await tw(dur,p=>{ child.position.lerpVectors(from,to,p); child.position.y += Math.sin(p*Math.PI)*.25; });
+  child.position.copy(to);
+}
+async function drawCable(m,dur=.6){
+  const full = m.userData.full;
+  await tw(dur,p=>m.geometry.setDrawRange(0,Math.floor(full*p)),{ease:easeO});
+  m.geometry.setDrawRange(0,full);
+}
+
+/* ============================================================
+   PART INFO (exact names & specs)
+============================================================ */
+const INFO = {
+  chassis:{name:'SilverStone RM52', spec:'5U rackmount server case'},
+  board:  {name:'ASUS Pro WS WRX90E-SAGE SE', spec:'EEB · socket sTR5 · 7× PCIe 5.0 x16 slots'},
+  cpu:    {name:'AMD Ryzen Threadripper PRO 9965WX', spec:'24 cores / 48 threads'},
+  ram:    {name:'8× 32 GB DDR5-5600 ECC RDIMM', spec:'256 GB — all 8 channels populated'},
+  gpu:    {name:'4× NVIDIA RTX PRO 6000 Blackwell Max-Q', spec:'96 GB each · 384 GB VRAM total · dual-slot blower cards'},
+  aio:    {name:'SilverStone XE360-TR5', spec:'360 mm AIO liquid cooler · radiator at front'},
+  psu:    {name:'Seasonic PRIME PX-2200', spec:'2200 W power supply'},
+  ssd:    {name:'Samsung 990 PRO 1 TB · Samsung 990 2 TB · Crucial T705 4 TB', spec:'3× M.2 NVMe PCIe 5.0 SSDs'},
+  fans:   {name:'6× Noctua NF-F12 industrialPPC-3000 PWM', spec:'front intake · + 1× Noctua NF-A14 industrialPPC-3000 PWM rear exhaust'},
+  hubs:   {name:'2× Arctic Case Fan Hub', spec:'fan distribution'},
+};
+const A_ORDER = ['chassis','board','cpu','ram','gpu','aio','psu','ssd','fans','hubs'];
+
+/* ============================================================
+   RESET
+============================================================ */
+let fanSpeed = 0, fanTarget = 0;
+function resetScene(){
+  clearTweens(); stopFanSound();
+  fanSpeed = 0; fanTarget = 0;
+  for(const k in parts){ parts[k].g.visible=false; parts[k].g.rotation.set(0,0,0); parts[k].g.scale.setScalar(1); }
+  chassisLid.position.set(0,1.2,0); chassisLid.rotation.set(0,0,0);
+  cablesG.visible=false;
+  cablesG.userData.cables.forEach(m=>m.geometry.setDrawRange(0,0));
+  leds.forEach(m=>m.emissiveIntensity=0);
+  titleEl.style.opacity = 0; hideLabel();
+  orbitMode = false;
+  autoCam.pos.set(9,5.5,11); autoCam.tgt.set(0,1.2,0);
+}
+
+/* ============================================================
+   DIRECTOR
+============================================================ */
+async function director(my){
+  const g = ()=>{ if(currentRun!==my) throw ABORT; };
+  const aw = async s=>{ await sleep(s); g(); };
+  const stage = V(0,2.4,5.7);
+
+  /* ---- intro ---- */
+  setPhase('CEREBRO · BUILD SEQUENCE');
+  moveCam([7.5,4,10],[0,1.3,0],2.6);
+  await aw(1.2);
+
+  /* ================= PHASE A — PRESENTATION ================= */
+  for(let i=0;i<A_ORDER.length;i++){
+    const key = A_ORDER[i], P = parts[key], info = INFO[key];
+    setPhase(`PRESENTATION — ${i+1} / ${A_ORDER.length} · ${info.name}`);
+    P.g.visible = true;
+    const from = stage.clone().add(V(6.5,1.6,2.5));
+    P.g.position.copy(from);
+    moveCam([stage.x+.7,stage.y+.5,stage.z+4.8],[stage.x,stage.y-.2,stage.z],1.1);
+    await tw(.9,p=>{
+      P.g.position.lerpVectors(from,stage,p);
+      P.g.scale.setScalar(Math.max(.001,P.ds*easeO(p)));
+    });
+    showLabel(info.name,info.spec,stage.clone().add(V(0,P.ds*.9+.4,0)));
+    const r0 = P.g.rotation.y;
+    await tw(1.7,p=>{ P.g.rotation.y = r0 + p*.85; });
+    hideLabel(); g();
+    await tw(.45,p=>{
+      P.g.scale.setScalar(Math.max(.001,P.ds*(1-p)));
+      P.g.position.y = stage.y + p*4.5;
+    });
+    P.g.visible = false;
+    await aw(.15);
+  }
+  setPhase('');
+  hideLabel();
+
+  /* ================= PHASE B — ASSEMBLY ================= */
+  const B = (n,txt)=>setPhase(`ASSEMBLY ${n} / 10 · ${txt}`);
+  const hold = async (key,dur=1.6)=>{
+    const P = parts[key]; showLabel(INFO[key].name,INFO[key].spec,P.final.clone().add(V(0,.9,0)));
+    await aw(dur); hideLabel();
+  };
+
+  /* 1 — chassis */
+  B(1,'CHASSIS');
+  moveCam(parts.chassis.shot[0],parts.chassis.shot[1],1.6);
+  await install(parts.chassis, parts.chassis.off, 1.7); sThunk();
+  await hold('chassis',1.2);
+  sZip(); sSlide();
+  await tw(.7,p=>{ chassisLid.position.y = 1.2 + .9*p; });
+  await tw(.9,p=>{
+    chassisLid.position.set(2.6*p, 2.1+.5*p, -4.6*p);
+    chassisLid.rotation.x = -.3*p; chassisLid.rotation.z = .12*p;
+  });
+  sSlide();
+
+  /* 2 — mainboard */
+  B(2,'MAINBOARD');
+  moveCam(parts.board.shot[0],parts.board.shot[1],1.5);
+  await install(parts.board, parts.board.off, 1.3); sClick(); sScrew(5);
+  await hold('board',1.4);
+
+  /* 3 — CPU */
+  B(3,'CPU');
+  moveCam(parts.cpu.shot[0],parts.cpu.shot[1],1.4);
+  await install(parts.cpu, parts.cpu.off, 1.0); sClick(); sScrew(2);
+  await hold('cpu',1.2);
+
+  /* 4 — RAM */
+  B(4,'MEMORY — 8× DDR5');
+  moveCam(parts.ram.shot[0],parts.ram.shot[1],1.5);
+  parts.ram.g.visible = true;
+  const sticks = parts.ram.g.userData.sticks;
+  sticks.forEach(s=>s.position.copy(s.userData.base).add(V(2.2,1.8,1.4)));
+  for(let i=0;i<sticks.length;i++){
+    sClick();
+    flyChild(sticks[i],V(2.2,1.8,1.4),.42);
+    await aw(.16);
+  }
+  await tw(.5,()=>{}); await aw(.4);
+  await hold('ram',1.5);
+
+  /* 5 — SSDs */
+  B(5,'STORAGE — 3× NVMe');
+  moveCam(parts.ssd.shot[0],parts.ssd.shot[1],1.4);
+  parts.ssd.g.visible = true;
+  const drives = parts.ssd.g.userData.drives;
+  drives.forEach(d=>d.position.copy(d.userData.base).add(V(-1.6,1.6,2)));
+  for(let i=0;i<drives.length;i++){
+    sClick(); flyChild(drives[i],V(-1.6,1.6,2),.4); await aw(.22);
+  }
+  await aw(.3);
+  await hold('ssd',1.4);
+
+  /* 6 — AIO */
+  B(6,'360 MM AIO COOLER');
+  moveCam(parts.aio.shot[0],parts.aio.shot[1],1.6);
+  await install(parts.aio, parts.aio.off, 1.6); sScrew(6); sClick();
+  await hold('aio',1.5);
+
+  /* 7 — case fans + hubs */
+  B(7,'FANS & HUBS');
+  moveCam(parts.fans.shot[0],parts.fans.shot[1],1.5);
+  parts.fans.g.visible = true;
+  const fans = parts.fans.g.userData.fans;
+  fans.forEach((f,i)=>{
+    const base = f.userData.base || f.position.clone();
+    f.userData.base = base;
+    const off = i<6 ? V(0,0,3) : V(0,0,-3);
+    f.position.copy(base).add(off);
+  });
+  for(let i=0;i<fans.length;i++){
+    const f = fans[i], base = f.userData.base;
+    const from = base.clone().add(i<6?V(0,0,3):V(0,0,-3));
+    sClick();
+    tw(.45,p=>{ f.position.lerpVectors(from,base,p); });
+    await aw(.2);
+  }
+  parts.hubs.g.visible = true;
+  const hubs = parts.hubs.g.userData.hubs;
+  hubs.forEach(h=>h.position.copy(h.userData.base).add(V(2,1.5,2)));
+  for(let i=0;i<hubs.length;i++){ sClick(); flyChild(hubs[i],V(2,1.5,2),.35); await aw(.2); }
+  await hold('fans',1.2);
+
+  /* 8 — PSU */
+  B(8,'POWER SUPPLY');
+  moveCam(parts.psu.shot[0],parts.psu.shot[1],1.5);
+  await install(parts.psu, parts.psu.off, 1.3); sThunk(); sScrew(4);
+  await hold('psu',1.3);
+
+  /* 9 — GPUs */
+  B(9,'4× GPUs INTO PCIe');
+  moveCam(parts.gpu.shot[0],parts.gpu.shot[1],1.6);
+  for(let i=0;i<4;i++){
+    await install(parts['gpu'+i], parts['gpu'+i].off, .8);
+    sClick(); sScrew(2);
+    await aw(.25);
+  }
+  await hold('gpu',1.5);
+
+  /* 10 — cables */
+  B(10,'CABLES');
+  moveCam([3.6,4.6,1.8],[.6,.7,-1.2],1.5);
+  cablesG.visible = true;
+  const cbl = cablesG.userData.cables;
+  for(let i=0;i<cbl.length;i++){
+    sPlug(); drawCable(cbl[i], .55);
+    await aw(.28);
+  }
+  await aw(.6);
+
+  /* ================= PHASE C — FINALE ================= */
+  setPhase('POWER ON');
+  moveCam([7,3.2,9.2],[0,1.2,0],2.2);
+  sSlide();
+  await tw(.8,p=>{
+    chassisLid.position.lerp(V(2.6,2.6,-4.6), p);
+    chassisLid.position.set(2.6*(1-p), 2.6-1.4*p? 2.6-1.4*p : 2.6-1.4*p, -4.6*(1-p));
+  }).catch(()=>{});
+  // (robust close animation)
+  await tw(.8,p=>{
+    chassisLid.position.set(2.6*(1-p), 1.2+1.4*(1-p), -4.6*(1-p));
+    chassisLid.rotation.x = -.3*(1-p); chassisLid.rotation.z = .12*(1-p);
+  });
+  sThunk(); sClick();
+
+  await aw(.4);
+  sPower();
+  await tw(2.2,p=>{ leds.forEach(m=>m.emissiveIntensity = 2.4*p); fanTarget = p; });
+  titleEl.style.opacity = 1;
+  setPhase('');
+  await aw(2.5);
+
+  /* endless slow orbit */
+  orbitMode = true;
+  orbitA = Math.atan2(camera.position.z, camera.position.x);
+  document.getElementById('replay').style.display = 'inline-block';
+}
+
+/* ============================================================
+   MAIN LOOP
+============================================================ */
+const clock = new THREE.Clock();
+const pv = new THREE.Vector3();
+function animate(){
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(),.05);
+  const now = performance.now()/1000;
+
+  // tweens
+  for(let i=tweens.length-1;i>=0;i--){
+    const t = tweens[i];
+    t.t += dt;
+    const p = Math.min(1, t.t/t.dur);
+    t.onU(t.ease(p));
+    if(p>=1){ tweens.splice(i,1); t.onC&&t.onC(); t.res(); }
+  }
+
+  // fan spin
+  fanSpeed += (fanTarget-fanSpeed)*Math.min(1,dt*1.4);
+  if(fanSpeed>.001)
+    for(const s of spinners)
+      s.obj.rotation[s.axis] += dt*fanSpeed*s.speed*s.dir*14;
+
+  // camera
+  if(orbitMode && !userHold && now-lastInteract>2.5){
+    orbitA += dt*.1;
+    const R = 8.6;
+    autoCam.pos.set(Math.cos(orbitA)*R, 3.3+Math.sin(orbitA*.7)*.4, Math.sin(orbitA)*R);
+    autoCam.tgt.set(0,1.2,0);
+  }
+  if(!userHold && now-lastInteract>2.5){
+    const k = 1-Math.exp(-2.2*dt);
+    camera.position.lerp(autoCam.pos,k);
+    controls.target.lerp(autoCam.tgt,k);
+  }
+  controls.update();
+
+  // label projection
+  if(labelOn){
+    pv.copy(labelAnchor).project(camera);
+    if(pv.z<1){
+      labelEl.style.left = (pv.x*.5+.5)*innerWidth+'px';
+      labelEl.style.top  = (-pv.y*.5+.5)*innerHeight+'px';
+      labelEl.style.visibility='visible';
+    } else labelEl.style.visibility='hidden';
+  }
+
+  renderer.render(scene,camera);
+}
+animate();
+
+/* ============================================================
+   UI
+============================================================ */
+function startRun(){
+  const my = ++currentRun;
+  resetScene();
+  director(my).catch(e=>{ if(e!==ABORT) console.error(e); });
+}
+document.getElementById('start').addEventListener('click',()=>{
+  document.getElementById('start').style.display='none';
+  initAudio();
+  if(AC && AC.state==='suspended') AC.resume();
+  startRun();
+},{once:true});
+document.getElementById('mute').addEventListener('click',e=>{
+  muted = !muted;
+  if(master) master.gain.value = muted?0:.85;
+  e.target.textContent = muted?'🔇 MUTED':'🔊 SOUND';
+});
+document.getElementById('replay').addEventListener('click',()=>{
+  document.getElementById('replay').style.display='none';
+  if(AC && AC.state==='suspended') AC.resume();
+  startRun();
+});
+addEventListener('resize',()=>{
+  camera.aspect = innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
+</script>
+</body>
+</html>
+```

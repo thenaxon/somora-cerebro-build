@@ -1,0 +1,2300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cerebro — Autonomous AI Server Build</title>
+<style>
+  :root{
+    --ink:#e9fbff;
+    --muted:#88a8b5;
+    --dim:#4d6874;
+    --accent:#4fe4ff;
+    --accent2:#ff9a52;
+    --panel:rgba(7,15,22,.72);
+    --line:rgba(94,206,236,.23);
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;background:#020509;color:var(--ink);overflow:hidden;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+  body{user-select:none}
+  #stage{position:fixed;inset:0}
+  #stage canvas{display:block;width:100%;height:100%}
+  .vignette{position:fixed;inset:0;pointer-events:none;z-index:2;background:
+    radial-gradient(ellipse at 50% 45%,transparent 35%,rgba(0,0,0,.28) 74%,rgba(0,0,0,.85) 100%),
+    linear-gradient(180deg,rgba(0,0,0,.35),transparent 20%,transparent 78%,rgba(0,0,0,.6));}
+  .grain{position:fixed;inset:0;pointer-events:none;z-index:3;opacity:.12;background-image:
+    repeating-linear-gradient(0deg,rgba(255,255,255,.06) 0 1px,transparent 1px 3px);
+    mix-blend-mode:overlay;}
+  .hud{position:fixed;top:0;left:0;right:0;z-index:10;display:flex;justify-content:space-between;align-items:flex-start;padding:26px 30px;pointer-events:none}
+  .brand{font-size:12px;letter-spacing:.32em;text-transform:uppercase;color:#d4f4fb;display:flex;align-items:center;gap:11px;font-weight:650}
+  .brand .orb{width:9px;height:9px;border-radius:50%;background:var(--accent);box-shadow:0 0 16px 4px rgba(79,228,255,.8),0 0 40px rgba(79,228,255,.35)}
+  .brand em{font-style:normal;color:var(--muted);letter-spacing:.22em;font-weight:500}
+  .controls{display:flex;gap:9px;pointer-events:auto}
+  button{font:650 10px/1 Inter,ui-sans-serif,system-ui;letter-spacing:.2em;text-transform:uppercase;color:#bceef9;background:rgba(5,16,23,.62);border:1px solid rgba(84,205,238,.28);padding:12px 16px;border-radius:3px;cursor:pointer;transition:all .22s ease;backdrop-filter:blur(9px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.02)}
+  button:hover{background:rgba(39,145,173,.2);border-color:rgba(100,232,255,.72);color:#fff;box-shadow:0 0 25px rgba(50,210,255,.12)}
+  button:active{transform:translateY(1px)}
+  #muteBtn{min-width:105px}
+  .part-panel{position:fixed;left:34px;bottom:48px;z-index:9;width:min(690px,calc(100vw - 68px));padding:20px 24px 22px;background:linear-gradient(90deg,rgba(4,14,20,.88),rgba(4,14,20,.42) 76%,transparent);border-left:2px solid var(--accent);opacity:0;transform:translateY(18px);transition:opacity .5s ease,transform .5s ease;pointer-events:none;filter:drop-shadow(0 12px 36px rgba(0,0,0,.5))}
+  .part-panel.visible{opacity:1;transform:translateY(0)}
+  .part-panel.pop .eyebrow,.part-panel.pop h1,.part-panel.pop p{animation:rise .46s cubic-bezier(.2,.7,.2,1) both}
+  .part-panel.pop h1{animation-delay:.04s}.part-panel.pop p{animation-delay:.08s}
+  @keyframes rise{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:translateY(0)}}
+  .eyebrow{font-size:10px;letter-spacing:.3em;text-transform:uppercase;color:var(--accent);display:flex;align-items:center;gap:14px;font-weight:650}
+  .eyebrow .line{width:30px;height:1px;background:linear-gradient(90deg,var(--accent),transparent)}
+  .eyebrow .phase{color:var(--dim);letter-spacing:.22em}
+  .part-panel h1{margin:10px 0 5px;font-size:clamp(23px,2.25vw,38px);line-height:1.08;letter-spacing:-.025em;font-weight:650;text-wrap:balance;max-width:900px}
+  .part-panel p{margin:0;font-size:13px;line-height:1.5;letter-spacing:.045em;color:var(--muted);max-width:720px}
+  .progress{position:fixed;left:0;right:0;bottom:0;height:2px;z-index:12;background:rgba(255,255,255,.07)}
+  .progress div{height:100%;width:0%;background:linear-gradient(90deg,#146f88,var(--accent),#fff);box-shadow:0 0 14px rgba(79,228,255,.6);transition:width .14s linear}
+  .final-card{position:fixed;left:50%;bottom:52px;z-index:11;transform:translate(-50%,22px);text-align:center;opacity:0;pointer-events:none;transition:opacity 1.1s ease,transform 1.1s cubic-bezier(.2,.7,.2,1);padding:20px 36px 22px;background:radial-gradient(ellipse at 50% 100%,rgba(3,16,22,.88),rgba(2,7,11,.22) 65%,transparent);min-width:min(760px,90vw)}
+  .final-card.visible{opacity:1;transform:translate(-50%,0)}
+  .final-card .kicker{font-size:10px;letter-spacing:.42em;color:var(--accent);font-weight:700;text-transform:uppercase;margin-bottom:7px;text-shadow:0 0 18px rgba(79,228,255,.6)}
+  .final-card h1{margin:0;font-size:clamp(36px,5vw,72px);line-height:.95;letter-spacing:-.04em;font-weight:650;color:#f0fdff;text-shadow:0 0 35px rgba(64,217,255,.22)}
+  .final-card p{margin:10px 0 0;font-size:clamp(11px,1.2vw,15px);letter-spacing:.2em;text-transform:uppercase;color:#b6edf8}
+  .start-overlay{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;background:
+    radial-gradient(circle at 50% 40%,rgba(22,91,113,.26),transparent 26%),
+    radial-gradient(circle at 50% 50%,rgba(5,27,38,.44),rgba(1,4,8,.96) 68%,#000 100%);
+    transition:opacity 1s ease,visibility 1s ease;backdrop-filter:blur(3px)}
+  .start-overlay:before{content:"";position:absolute;inset:0;opacity:.22;background-image:
+    linear-gradient(rgba(93,221,255,.13) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(93,221,255,.13) 1px,transparent 1px);
+    background-size:72px 72px;mask-image:radial-gradient(circle at 50% 50%,black 0 28%,transparent 72%)}
+  .start-overlay.hidden{opacity:0;visibility:hidden;pointer-events:none}
+  .start-inner{position:relative;text-align:center;padding:40px;max-width:900px}
+  .start-inner .eyebrow{justify-content:center;color:#8eefff;margin-bottom:22px}
+  .start-inner h1{margin:0;font-size:clamp(62px,12vw,152px);line-height:.82;letter-spacing:-.055em;font-weight:650;color:#f1fdff;text-shadow:0 0 36px rgba(68,222,255,.18),0 0 120px rgba(41,165,211,.12)}
+  .start-inner .sub{margin:24px auto 34px;max-width:640px;font-size:clamp(11px,1.4vw,14px);letter-spacing:.23em;line-height:1.7;text-transform:uppercase;color:#8ebbc8}
+  #startButton{position:relative;font-size:12px;letter-spacing:.32em;padding:17px 42px;border-color:rgba(93,230,255,.7);background:linear-gradient(180deg,rgba(25,113,138,.3),rgba(4,18,25,.7));box-shadow:0 0 48px rgba(60,218,255,.13),inset 0 0 34px rgba(52,193,226,.06)}
+  #startButton:after{content:"";position:absolute;inset:-8px;border:1px solid rgba(80,228,255,.12);pointer-events:none}
+  .start-hint{margin-top:22px;font-size:9px;letter-spacing:.25em;text-transform:uppercase;color:#466a76}
+  .boot-meta{position:fixed;right:32px;bottom:52px;z-index:9;text-align:right;font-size:9px;letter-spacing:.22em;line-height:1.8;text-transform:uppercase;color:#527480;pointer-events:none}
+  .boot-meta strong{color:#8fd4e2;font-weight:600}
+  @media (max-width:700px){
+    .hud{padding:18px}
+    .brand em{display:none}
+    .part-panel{left:18px;bottom:34px;width:calc(100vw - 36px);padding:16px 18px}
+    .final-card{bottom:34px;padding:18px}
+    .boot-meta{display:none}
+    .controls{padding-right:0}
+    button{padding:10px 11px;font-size:9px;letter-spacing:.14em}
+  }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div class="vignette"></div>
+<div class="grain"></div>
+
+<div class="hud">
+  <div class="brand"><span class="orb"></span>CEREBRO <em>build sequence</em></div>
+  <div class="controls">
+    <button id="muteBtn">SOUND ON</button>
+    <button id="replayBtn">REPLAY</button>
+  </div>
+</div>
+
+<div id="partPanel" class="part-panel">
+  <div class="eyebrow"><span id="stepNo">00</span><span class="line"></span><span id="phase">INIT</span></div>
+  <h1 id="partName">Cerebro</h1>
+  <p id="partSpec">Autonomous assembly sequence</p>
+</div>
+
+<div id="finalCard" class="final-card">
+  <div class="kicker">System ready</div>
+  <h1>Cerebro</h1>
+  <p>4× RTX PRO 6000 · 384 GB VRAM · 256 GB RAM</p>
+</div>
+
+<div class="boot-meta">
+  <strong>CEREBRO / AI COMPUTE</strong><br>
+  Autonomous cinematic build<br>
+  WebGL · Procedural audio
+</div>
+
+<div class="progress"><div id="progressBar"></div></div>
+
+<div id="startOverlay" class="start-overlay">
+  <div class="start-inner">
+    <div class="eyebrow"><span>Autonomous build</span><span class="line"></span><span>2025</span></div>
+    <h1>CEREBRO</h1>
+    <div class="sub">4× RTX PRO 6000 · 384 GB VRAM · 256 GB RAM<br>24 cores / 48 threads · 2,200 W</div>
+    <button id="startButton">Click to start</button>
+    <div class="start-hint">Sound on · drag to orbit · replay anytime</div>
+  </div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.164.1/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+/* ─────────────────────────────────────────────────────────────
+   Cinematic Cerebro builder
+   Everything visible is procedural geometry/materials.
+   All sound is synthesized with Web Audio.
+   ───────────────────────────────────────────────────────────── */
+
+const stageEl = document.getElementById('stage');
+const partPanel = document.getElementById('partPanel');
+const stepNoEl = document.getElementById('stepNo');
+const phaseEl = document.getElementById('phase');
+const partNameEl = document.getElementById('partName');
+const partSpecEl = document.getElementById('partSpec');
+const finalCard = document.getElementById('finalCard');
+const progressBar = document.getElementById('progressBar');
+const startOverlay = document.getElementById('startOverlay');
+const startButton = document.getElementById('startButton');
+const muteBtn = document.getElementById('muteBtn');
+const replayBtn = document.getElementById('replayBtn');
+
+/* ── sound engine ───────────────────────────────────────────── */
+
+class SoundEngine {
+  constructor() {
+    this.ctx = null;
+    this.master = null;
+    this.muted = false;
+    this.persistent = [];
+    this.noiseBuffer = null;
+    this.reverb = null;
+    this.ambient = null;
+  }
+  init() {
+    if (this.ctx) return;
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    this.ctx = new Ctx();
+    this.master = this.ctx.createGain();
+    this.master.gain.value = this.muted ? 0 : 0.56;
+    const comp = this.ctx.createDynamicsCompressor();
+    comp.threshold.value = -20;
+    comp.knee.value = 14;
+    comp.ratio.value = 5;
+    comp.attack.value = 0.004;
+    comp.release.value = 0.22;
+    this.master.connect(comp);
+    comp.connect(this.ctx.destination);
+    this.noiseBuffer = this.makeNoise(2.6);
+    this.reverb = this.ctx.createConvolver();
+    this.reverb.buffer = this.makeImpulse(2.3, 2.75);
+    const revGain = this.ctx.createGain();
+    revGain.gain.value = 0.22;
+    this.reverb.connect(revGain);
+    revGain.connect(this.master);
+  }
+  async unlock() {
+    this.init();
+    if (this.ctx && this.ctx.state !== 'running') {
+      try { await this.ctx.resume(); } catch (_) {}
+    }
+  }
+  setMuted(m) {
+    this.muted = !!m;
+    if (this.master && this.ctx) {
+      const now = this.ctx.currentTime;
+      this.master.gain.cancelScheduledValues(now);
+      this.master.gain.setTargetAtTime(this.muted ? 0 : 0.56, now, 0.035);
+    }
+  }
+  toggleMute() { this.setMuted(!this.muted); return this.muted; }
+  makeNoise(seconds) {
+    const rate = this.ctx.sampleRate;
+    const length = Math.max(1, Math.floor(rate * seconds));
+    const buffer = this.ctx.createBuffer(1, length, rate);
+    const data = buffer.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < length; i++) {
+      const white = Math.random() * 2 - 1;
+      last = last * 0.3 + white * 0.7;
+      data[i] = last;
+    }
+    return buffer;
+  }
+  makeImpulse(seconds, decay) {
+    const rate = this.ctx.sampleRate;
+    const length = Math.max(1, Math.floor(rate * seconds));
+    const buffer = this.ctx.createBuffer(2, length, rate);
+    for (let ch = 0; ch < 2; ch++) {
+      const data = buffer.getChannelData(ch);
+      for (let i = 0; i < length; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / length, decay);
+      }
+    }
+    return buffer;
+  }
+  out(node) {
+    if (!this.ctx || !this.master) return;
+    node.connect(this.master);
+    if (this.reverb) {
+      const wet = this.ctx.createGain();
+      wet.gain.value = 0.22;
+      node.connect(wet);
+      wet.connect(this.reverb);
+    }
+  }
+  clickAt(time, strength = 1, freq = 1200) {
+    if (!this.ctx) return;
+    const t = Math.max(this.ctx.currentTime, time);
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = freq;
+    bp.Q.value = 3.2;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.20 * strength, t + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.075);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(this.master);
+    try { src.start(t, Math.random() * 1.4, 0.09); } catch (_) {}
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq * 1.3, t);
+    osc.frequency.exponentialRampToValueAtTime(freq * 0.62, t + 0.06);
+    const og = this.ctx.createGain();
+    og.gain.setValueAtTime(0.0001, t);
+    og.gain.exponentialRampToValueAtTime(0.055 * strength, t + 0.003);
+    og.gain.exponentialRampToValueAtTime(0.0001, t + 0.06);
+    osc.connect(og);
+    og.connect(this.master);
+    osc.start(t);
+    osc.stop(t + 0.08);
+  }
+  click(strength = 1, freq = 1200) {
+    this.init();
+    if (!this.ctx) return;
+    this.clickAt(this.ctx.currentTime, strength, freq);
+  }
+  thud(strength = 1, freq = 74) {
+    this.init();
+    if (!this.ctx) return;
+    const ctx = this.ctx, t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq * 1.55, t);
+    osc.frequency.exponentialRampToValueAtTime(freq * 0.48, t + 0.38);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.17 * strength, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.48);
+    osc.connect(g);
+    g.connect(this.master);
+    osc.start(t);
+    osc.stop(t + 0.52);
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 240;
+    const ng = ctx.createGain();
+    ng.gain.setValueAtTime(0.0001, t);
+    ng.gain.exponentialRampToValueAtTime(0.06 * strength, t + 0.01);
+    ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
+    src.connect(lp); lp.connect(ng); ng.connect(this.master);
+    try { src.start(t, Math.random(), 0.32); } catch (_) {}
+  }
+  lock(strength = 1) {
+    this.click(strength, 760);
+    this.thud(strength * 0.7, 70);
+  }
+  screw(strength = 0.7) {
+    this.init();
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const n = 6 + Math.floor(Math.random() * 4);
+    for (let i = 0; i < n; i++) {
+      this.clickAt(now + i * 0.065 + Math.random() * 0.02, 0.19 * strength, 2100 + Math.random() * 700);
+    }
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(120, now);
+    osc.frequency.linearRampToValueAtTime(185, now + 0.36);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.012 * strength, now + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.42);
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 620;
+    osc.connect(lp); lp.connect(g); g.connect(this.master);
+    osc.start(now); osc.stop(now + 0.45);
+  }
+  whoosh(strength = 0.7) {
+    this.init();
+    if (!this.ctx) return;
+    const ctx = this.ctx, t = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 0.75;
+    bp.frequency.setValueAtTime(260, t);
+    bp.frequency.exponentialRampToValueAtTime(1900, t + 0.28);
+    bp.frequency.exponentialRampToValueAtTime(260, t + 0.95);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.055 * strength, t + 0.18);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 1.02);
+    src.connect(bp); bp.connect(g); g.connect(this.master);
+    try { src.start(t, Math.random() * 0.9, 1.1); } catch (_) {}
+  }
+  chimeAt(freq, time, vol = 0.07, dur = 0.9, wet = 0.3) {
+    if (!this.ctx) return;
+    const ctx = this.ctx, t = Math.max(ctx.currentTime, time);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.018);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    const o1 = ctx.createOscillator();
+    o1.type = 'sine';
+    o1.frequency.value = freq;
+    const o2 = ctx.createOscillator();
+    o2.type = 'triangle';
+    o2.frequency.value = freq * 2.003;
+    const g2 = ctx.createGain();
+    g2.gain.value = 0.28;
+    o1.connect(g);
+    o2.connect(g2); g2.connect(g);
+    g.connect(this.master);
+    if (this.reverb) {
+      const wg = ctx.createGain();
+      wg.gain.value = wet;
+      g.connect(wg); wg.connect(this.reverb);
+    }
+    o1.start(t); o1.stop(t + dur + 0.05);
+    o2.start(t); o2.stop(t + dur + 0.05);
+  }
+  chime(freq = 660) { this.init(); if (this.ctx) this.chimeAt(freq, this.ctx.currentTime, 0.07, 1.0, 0.35); }
+  present(i) {
+    this.init();
+    if (!this.ctx) return;
+    const scale = [220, 261.63, 293.66, 329.63, 392, 440, 523.25, 587.33, 659.25, 783.99];
+    const t = this.ctx.currentTime + 0.02;
+    this.chimeAt(scale[i % scale.length], t, 0.055, 1.0, 0.42);
+    this.chimeAt(scale[i % scale.length] * 1.5, t + 0.08, 0.026, 0.9, 0.55);
+  }
+  startAmbient() {
+    this.init();
+    if (!this.ctx || this.ambient) return;
+    const ctx = this.ctx, now = ctx.currentTime;
+    const bus = ctx.createGain();
+    bus.gain.setValueAtTime(0.0001, now);
+    bus.gain.linearRampToValueAtTime(0.055, now + 5.5);
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 560;
+    filter.Q.value = 0.45;
+    const freqs = [55, 82.41, 110, 164.81, 220];
+    const oscs = [];
+    for (let i = 0; i < freqs.length; i++) {
+      const o = ctx.createOscillator();
+      o.type = i % 2 ? 'triangle' : 'sine';
+      o.frequency.value = freqs[i];
+      o.detune.value = (Math.random() * 2 - 1) * 7;
+      const g = ctx.createGain();
+      g.gain.value = 0.11 / (i + 1);
+      o.connect(g); g.connect(filter);
+      o.start(now);
+      oscs.push(o);
+    }
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = 0.045;
+    const lfoGain = ctx.createGain();
+    lfoGain.gain.value = 150;
+    lfo.connect(lfoGain); lfoGain.connect(filter.frequency);
+    lfo.start(now);
+    filter.connect(bus);
+    bus.connect(this.master);
+    if (this.reverb) {
+      const wet = ctx.createGain();
+      wet.gain.value = 0.35;
+      bus.connect(wet); wet.connect(this.reverb);
+    }
+    this.ambient = { bus, filter, oscs, lfo };
+    this.persistent.push(...oscs, lfo);
+  }
+  fanStart(delay = 0.8) {
+    this.init();
+    if (!this.ctx) return;
+    const ctx = this.ctx, t = ctx.currentTime + delay;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    src.loop = true;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 280;
+    bp.Q.value = 0.55;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.085, t + 4.4);
+    src.connect(bp); bp.connect(g); g.connect(this.master);
+    src.start(t);
+    const osc = ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(42, t);
+    osc.frequency.linearRampToValueAtTime(78, t + 4.2);
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 240;
+    const og = ctx.createGain();
+    og.gain.setValueAtTime(0.0001, t);
+    og.gain.linearRampToValueAtTime(0.012, t + 4.0);
+    osc.connect(lp); lp.connect(og); og.connect(this.master);
+    osc.start(t);
+    this.persistent.push(src, osc);
+  }
+  boot() {
+    this.init();
+    if (!this.ctx) return;
+    const ctx = this.ctx, now = ctx.currentTime;
+    this.clickAt(now + 0.05, 1.1, 950);
+    this.thud(1.0, 58);
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(44, now + 0.08);
+    osc.frequency.exponentialRampToValueAtTime(112, now + 1.15);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now + 0.08);
+    g.gain.linearRampToValueAtTime(0.11, now + 0.15);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 1.4);
+    osc.connect(g); g.connect(this.master);
+    osc.start(now + 0.08); osc.stop(now + 1.45);
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(180, now + 0.1);
+    bp.frequency.exponentialRampToValueAtTime(2800, now + 1.2);
+    const ng = ctx.createGain();
+    ng.gain.setValueAtTime(0.0001, now + 0.1);
+    ng.gain.linearRampToValueAtTime(0.035, now + 0.7);
+    ng.gain.exponentialRampToValueAtTime(0.0001, now + 1.7);
+    src.connect(bp); bp.connect(ng); ng.connect(this.master);
+    try { src.start(now + 0.1, Math.random(), 1.9); } catch (_) {}
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    for (let i = 0; i < notes.length; i++) {
+      this.chimeAt(notes[i], now + 0.48 + i * 0.22, 0.045, 0.65, 0.45);
+    }
+    this.chimeAt(261.63, now + 1.8, 0.04, 2.2, 0.6);
+    this.chimeAt(392.0, now + 1.85, 0.032, 2.2, 0.7);
+    this.chimeAt(523.25, now + 1.9, 0.03, 2.0, 0.65);
+    this.fanStart(0.9);
+  }
+  stopAll() {
+    for (const n of this.persistent) {
+      try { if (typeof n.stop === 'function') n.stop(); } catch (_) {}
+      try { n.disconnect(); } catch (_) {}
+    }
+    this.persistent = [];
+    this.ambient = null;
+  }
+}
+
+const audio = new SoundEngine();
+
+/* ── three.js setup ─────────────────────────────────────────── */
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.12;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+stageEl.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x020509);
+scene.fog = new THREE.FogExp2(0x020509, 0.025);
+
+const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.08, 120);
+camera.position.set(7.2, 4.8, 8.0);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.065;
+controls.minDistance = 3.2;
+controls.maxDistance = 22;
+controls.maxPolarAngle = Math.PI * 0.492;
+controls.target.set(0, 1.15, 0);
+
+const pmrem = new THREE.PMREMGenerator(renderer);
+const env = new RoomEnvironment();
+const envRT = pmrem.fromScene(env, 0.04);
+scene.environment = envRT.texture;
+env.dispose?.();
+
+scene.add(new THREE.HemisphereLight(0x88c8ea, 0x030506, 0.85));
+
+const keyLight = new THREE.DirectionalLight(0xe4f8ff, 3.0);
+keyLight.position.set(7, 11, 7);
+keyLight.castShadow = true;
+keyLight.shadow.mapSize.set(2048, 2048);
+keyLight.shadow.camera.left = -10;
+keyLight.shadow.camera.right = 10;
+keyLight.shadow.camera.top = 10;
+keyLight.shadow.camera.bottom = -10;
+keyLight.shadow.camera.near = 0.1;
+keyLight.shadow.camera.far = 30;
+keyLight.shadow.bias = -0.0003;
+keyLight.shadow.normalBias = 0.025;
+scene.add(keyLight);
+
+const rimLight = new THREE.SpotLight(0x3ecfff, 32, 28, Math.PI * 0.22, 0.55, 1.2);
+rimLight.position.set(-7, 6, -8);
+rimLight.target.position.set(0, 1.0, 0);
+scene.add(rimLight, rimLight.target);
+
+const warmRim = new THREE.SpotLight(0xff9050, 22, 24, Math.PI * 0.28, 0.5, 1.4);
+warmRim.position.set(9, 3.5, -3);
+warmRim.target.position.set(0.8, 1.0, 0);
+scene.add(warmRim, warmRim.target);
+
+const powerLightA = new THREE.PointLight(0x4fe4ff, 0, 8.5, 2);
+powerLightA.position.set(-0.2, 1.2, -2.1);
+scene.add(powerLightA);
+const powerLightB = new THREE.PointLight(0xff9b5a, 0, 7.5, 2);
+powerLightB.position.set(1.1, 1.1, 0.8);
+scene.add(powerLightB);
+
+/* ── materials ──────────────────────────────────────────────── */
+
+const M = {
+  case: new THREE.MeshStandardMaterial({ color: 0x141b22, metalness: 0.78, roughness: 0.31 }),
+  caseDark: new THREE.MeshStandardMaterial({ color: 0x070b0f, metalness: 0.68, roughness: 0.42 }),
+  metal: new THREE.MeshStandardMaterial({ color: 0x9aa4ac, metalness: 0.95, roughness: 0.26 }),
+  metalDark: new THREE.MeshStandardMaterial({ color: 0x3e4850, metalness: 0.9, roughness: 0.32 }),
+  brass: new THREE.MeshStandardMaterial({ color: 0xb68d4a, metalness: 0.94, roughness: 0.28 }),
+  glass: new THREE.MeshPhysicalMaterial({ color: 0x0d2230, metalness: 0.35, roughness: 0.08, transparent: true, opacity: 0.135, depthWrite: false, side: THREE.DoubleSide }),
+  pcb: new THREE.MeshStandardMaterial({ color: 0x08261d, metalness: 0.18, roughness: 0.64 }),
+  pcbDark: new THREE.MeshStandardMaterial({ color: 0x07110e, metalness: 0.2, roughness: 0.66 }),
+  pcbLight: new THREE.MeshStandardMaterial({ color: 0x0d3328, metalness: 0.16, roughness: 0.6 }),
+  gold: new THREE.MeshStandardMaterial({ color: 0xcda14b, metalness: 1.0, roughness: 0.24 }),
+  copper: new THREE.MeshStandardMaterial({ color: 0x9a5b38, metalness: 0.9, roughness: 0.3 }),
+  rubber: new THREE.MeshStandardMaterial({ color: 0x030405, roughness: 0.92, metalness: 0.02 }),
+  black: new THREE.MeshStandardMaterial({ color: 0x05080b, metalness: 0.4, roughness: 0.5 }),
+  fanFrame: new THREE.MeshStandardMaterial({ color: 0x171b1e, metalness: 0.35, roughness: 0.62 }),
+  fanBlade: new THREE.MeshStandardMaterial({ color: 0x272d31, metalness: 0.42, roughness: 0.46 }),
+  noctua: new THREE.MeshStandardMaterial({ color: 0x6e4932, metalness: 0.05, roughness: 0.85 }),
+  gpuBlack: new THREE.MeshStandardMaterial({ color: 0x0b0e11, metalness: 0.68, roughness: 0.38 }),
+  gpuMetal: new THREE.MeshStandardMaterial({ color: 0x8b969f, metalness: 0.95, roughness: 0.23 }),
+  gpuDark: new THREE.MeshStandardMaterial({ color: 0x171c20, metalness: 0.82, roughness: 0.34 }),
+  silver: new THREE.MeshStandardMaterial({ color: 0xd6e0e5, metalness: 0.94, roughness: 0.2 }),
+  blue: new THREE.MeshStandardMaterial({ color: 0x15333f, metalness: 0.65, roughness: 0.34 }),
+  ledBlue: new THREE.MeshStandardMaterial({ color: 0x0a2933, emissive: 0x45e4ff, emissiveIntensity: 0.08, metalness: 0.4, roughness: 0.3 }),
+  ledGreen: new THREE.MeshStandardMaterial({ color: 0x0a2a18, emissive: 0x5aff9a, emissiveIntensity: 0.07, metalness: 0.35, roughness: 0.35 }),
+  ledAmber: new THREE.MeshStandardMaterial({ color: 0x2e1907, emissive: 0xff9149, emissiveIntensity: 0.07, metalness: 0.35, roughness: 0.35 }),
+  pumpRing: new THREE.MeshStandardMaterial({ color: 0x07171b, emissive: 0x4fe4ff, emissiveIntensity: 0.06, metalness: 0.7, roughness: 0.25 }),
+  cable: new THREE.MeshStandardMaterial({ color: 0x050709, metalness: 0.2, roughness: 0.73 }),
+  cableRed: new THREE.MeshStandardMaterial({ color: 0x5d130e, metalness: 0.15, roughness: 0.68 }),
+  cableOrange: new THREE.MeshStandardMaterial({ color: 0x6f3607, metalness: 0.15, roughness: 0.64 })
+};
+
+/* ── utilities ──────────────────────────────────────────────── */
+
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
+const smoothStep = (a, b, x) => {
+  const t = clamp01((x - a) / Math.max(0.00001, b - a));
+  return t * t * (3 - 2 * t);
+};
+const easeOutCubic = (t) => 1 - Math.pow(1 - clamp01(t), 3);
+
+function partBox(parent, w, h, d, mat, x = 0, y = 0, z = 0, radius = 0.02, seg = 2) {
+  const r = Math.max(0.0005, Math.min(radius, Math.min(w, h, d) * 0.45));
+  const geo = new RoundedBoxGeometry(w, h, d, seg, r);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+function partCyl(parent, rt, rb, h, mat, x = 0, y = 0, z = 0, seg = 24) {
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), mat);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+function addTorus(parent, radius, tube, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0) {
+  const mesh = new THREE.Mesh(new THREE.TorusGeometry(radius, tube, 8, 48), mat);
+  mesh.position.set(x, y, z);
+  mesh.rotation.x = rx;
+  mesh.rotation.y = ry;
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+function makeTextTexture(text, color = '#bdf6ff', font = '700 64px Arial, sans-serif') {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = font;
+  ctx.fillStyle = color;
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 12;
+  ctx.fillText(text, canvas.width / 2, canvas.height / 2, canvas.width - 40);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  return tex;
+}
+
+function makeTextPlane(text, width, height, color = '#bdf6ff', font = '700 64px Arial, sans-serif') {
+  const tex = makeTextTexture(text, color, font);
+  const mat = new THREE.MeshBasicMaterial({
+    map: tex,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    opacity: 0.92
+  });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, height), mat);
+  mesh.renderOrder = 5;
+  return mesh;
+}
+
+function addScrew(parent, x, y, z, r = 0.035, mat = M.metal) {
+  const m = partCyl(parent, r, r, 0.012, mat, x, y, z, 12);
+  const cross1 = partBox(parent, r * 1.4, 0.004, 0.006, M.caseDark, x, y + 0.008, z, 0.001, 1);
+  const cross2 = partBox(parent, 0.006, 0.004, r * 1.4, M.caseDark, x, y + 0.008, z, 0.001, 1);
+  cross1.castShadow = cross2.castShadow = false;
+  return m;
+}
+
+/* ── stage / backdrop ───────────────────────────────────────── */
+
+const platform = new THREE.Mesh(
+  new THREE.CylinderGeometry(8.8, 9.2, 0.22, 128),
+  new THREE.MeshStandardMaterial({ color: 0x050a0e, metalness: 0.75, roughness: 0.28 })
+);
+platform.position.y = -0.22;
+platform.receiveShadow = true;
+scene.add(platform);
+
+const platformRing = new THREE.Mesh(
+  new THREE.TorusGeometry(7.95, 0.015, 8, 160),
+  new THREE.MeshBasicMaterial({ color: 0x2bcce9, transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false })
+);
+platformRing.rotation.x = Math.PI / 2;
+platformRing.position.y = -0.085;
+scene.add(platformRing);
+
+const platformGlow = new THREE.Mesh(
+  new THREE.CircleGeometry(7.2, 96),
+  new THREE.MeshBasicMaterial({ color: 0x1d8ca8, transparent: true, opacity: 0.035, blending: THREE.AdditiveBlending, depthWrite: false })
+);
+platformGlow.rotation.x = -Math.PI / 2;
+platformGlow.position.y = -0.082;
+scene.add(platformGlow);
+
+const grid = new THREE.GridHelper(34, 68, 0x1b5666, 0x0a2028);
+grid.position.y = -0.095;
+grid.material.transparent = true;
+grid.material.opacity = 0.22;
+grid.material.depthWrite = false;
+scene.add(grid);
+
+const particleGeo = new THREE.BufferGeometry();
+const partPositions = new Float32Array(420 * 3);
+for (let i = 0; i < 420; i++) {
+  const a = Math.random() * Math.PI * 2;
+  const r = 2.0 + Math.random() * 12.0;
+  partPositions[i * 3 + 0] = Math.cos(a) * r;
+  partPositions[i * 3 + 1] = 0.15 + Math.random() * 7.2;
+  partPositions[i * 3 + 2] = Math.sin(a) * r;
+}
+particleGeo.setAttribute('position', new THREE.BufferAttribute(partPositions, 3));
+const particles = new THREE.Points(
+  particleGeo,
+  new THREE.PointsMaterial({ color: 0x62d8ed, size: 0.018, transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending })
+);
+scene.add(particles);
+
+/* ── model globals ──────────────────────────────────────────── */
+
+const assembly = new THREE.Group();
+scene.add(assembly);
+
+const ledItems = [
+  { mat: M.ledBlue,  base: 0.08, max: 3.6, phase: 0.1, delay: 0.0 },
+  { mat: M.ledGreen, base: 0.06, max: 2.7, phase: 1.8, delay: 0.22 },
+  { mat: M.ledAmber, base: 0.05, max: 2.3, phase: 3.4, delay: 0.4 },
+  { mat: M.pumpRing, base: 0.05, max: 3.0, phase: 2.4, delay: 0.32 }
+];
+const fanRotors = [];
+const gpuRotors = [];
+const psuRotors = [];
+
+/* ── chassis + lid ──────────────────────────────────────────── */
+
+function buildLid(W, H, D) {
+  const lid = new THREE.Group();
+  partBox(lid, W + 0.02, 0.10, D + 0.02, M.case, 0, H + 0.035, 0, 0.035, 3);
+  partBox(lid, W - 0.30, 0.018, D - 0.46, M.caseDark, 0, H + 0.089, 0, 0.03, 1);
+
+  for (let i = 0; i < 18; i++) {
+    const z = -2.05 + i * 0.225;
+    partBox(lid, 1.35, 0.008, 0.036, M.caseDark, 0.82, H + 0.101, z, 0.002, 1);
+    partBox(lid, 0.88, 0.008, 0.025, M.caseDark, -1.15, H + 0.101, z, 0.002, 1);
+  }
+
+  partBox(lid, 2.95, 0.042, 0.09, M.metalDark, 0, H + 0.123, -1.92, 0.012, 2);
+  partBox(lid, 2.95, 0.042, 0.09, M.metalDark, 0, H + 0.123, 1.94, 0.012, 2);
+  partBox(lid, 2.08, 0.018, 0.018, M.ledBlue, 0, H + 0.112, -2.45, 0.004, 1);
+
+  const logo = makeTextPlane('CEREBRO', 2.35, 0.32, '#d9f8ff', '700 122px Arial, sans-serif');
+  logo.rotation.x = -Math.PI / 2;
+  logo.rotation.z = Math.PI;
+  logo.position.set(0, H + 0.109, -0.35);
+  lid.add(logo);
+
+  for (const x of [-2.03, 2.03]) for (const z of [-2.22, 2.22]) {
+    addScrew(lid, x, H + 0.1, z, 0.038);
+  }
+  return lid;
+}
+
+function buildChassis() {
+  const group = new THREE.Group();
+  const W = 4.8, H = 2.15, D = 5.4;
+
+  partBox(group, W, 0.14, D, M.case, 0, 0.07, 0, 0.045, 3);
+  partBox(group, W - 0.22, 0.035, D - 0.25, M.caseDark, 0, 0.153, 0, 0.02, 2);
+
+  for (const x of [-W / 2 + 0.38, W / 2 - 0.38]) {
+    for (const z of [-D / 2 + 0.42, D / 2 - 0.42]) {
+      partCyl(group, 0.09, 0.09, 0.09, M.rubber, x, 0.018, z, 12);
+    }
+  }
+
+  for (const side of [-1, 1]) {
+    const glass = partBox(group, 0.038, H - 0.18, D - 0.14, M.glass, side * (W / 2 - 0.045), H / 2 + 0.02, 0, 0.012, 1);
+    glass.castShadow = false;
+    glass.receiveShadow = false;
+
+    partBox(group, 0.10, 0.08, D, M.metalDark, side * (W / 2 - 0.045), H - 0.07, 0, 0.022, 2);
+    partBox(group, 0.10, 0.08, D, M.metalDark, side * (W / 2 - 0.045), 0.18, 0, 0.022, 2);
+    for (const z of [-D / 2 + 0.06, D / 2 - 0.06]) {
+      partBox(group, 0.12, H, 0.12, M.case, side * (W / 2 - 0.045), H / 2 + 0.02, z, 0.025, 2);
+      addScrew(group, side * (W / 2 - 0.045), H - 0.07, z, 0.045);
+    }
+  }
+
+  partBox(group, W, 0.13, 0.17, M.case, 0, H - 0.085, -D / 2 + 0.045, 0.035, 3);
+  partBox(group, W, 0.13, 0.17, M.case, 0, 0.12, -D / 2 + 0.045, 0.035, 3);
+  for (const side of [-1, 1]) {
+    partBox(group, 0.13, H, 0.17, M.case, side * (W / 2 - 0.06), H / 2 + 0.02, -D / 2 + 0.045, 0.025, 2);
+    const ear = partBox(group, 0.18, 1.78, 0.46, M.metalDark, side * (W / 2 + 0.11), H / 2 + 0.01, -D / 2 + 0.29, 0.04, 2);
+    for (const yy of [0.78, 1.56]) {
+      const hole = partCyl(group, 0.055, 0.055, 0.2, M.black, side * (W / 2 + 0.11), yy, -D / 2 + 0.29, 16);
+      hole.rotation.z = Math.PI / 2;
+      hole.castShadow = false;
+    }
+    const handle = partBox(group, 0.12, 0.20, 0.82, M.caseDark, side * (W / 2 + 0.22), 0.80, -D / 2 + 0.32, 0.03, 2);
+    handle.rotation.z = side * 0.1;
+  }
+
+  const button = partCyl(group, 0.105, 0.105, 0.035, M.metal, 1.91, 0.39, -D / 2 - 0.018, 24);
+  button.rotation.x = Math.PI / 2;
+  const buttonCore = partCyl(group, 0.072, 0.072, 0.046, M.ledBlue, 1.91, 0.39, -D / 2 - 0.042, 24);
+  buttonCore.rotation.x = Math.PI / 2;
+
+  const frontLabel = makeTextPlane('SILVERSTONE  ·  RM52', 1.42, 0.13, '#9fb6bf', '600 58px Arial, sans-serif');
+  frontLabel.rotation.y = Math.PI;
+  frontLabel.scale.x = -1;
+  frontLabel.position.set(-1.42, 1.88, -D / 2 - 0.009);
+  group.add(frontLabel);
+
+  const frontStrip = partBox(group, 1.6, 0.022, 0.014, M.ledBlue, -1.44, 1.73, -D / 2 - 0.006, 0.004, 1);
+  frontStrip.castShadow = false;
+
+  // rear panel with real cut-outs
+  const shape = new THREE.Shape();
+  const left = -W / 2, right = W / 2, bottom = 0.08, top = H - 0.08;
+  shape.moveTo(left, bottom);
+  shape.lineTo(right, bottom);
+  shape.lineTo(right, top);
+  shape.lineTo(left, top);
+  shape.lineTo(left, bottom);
+  const fanHole = new THREE.Path();
+  fanHole.absarc(0, 1.34, 0.63, 0, Math.PI * 2, true);
+  shape.holes.push(fanHole);
+  const psuHole = new THREE.Path();
+  const px1 = -1.5 - 0.78, px2 = -1.5 + 0.78, py1 = 0.62 - 0.43, py2 = 0.62 + 0.43;
+  psuHole.moveTo(px1, py1);
+  psuHole.lineTo(px1, py2);
+  psuHole.lineTo(px2, py2);
+  psuHole.lineTo(px2, py1);
+  psuHole.lineTo(px1, py1);
+  shape.holes.push(psuHole);
+  const ioHole = new THREE.Path();
+  ioHole.moveTo(-1.88, 1.35);
+  ioHole.lineTo(-1.88, 1.83);
+  ioHole.lineTo(-1.12, 1.83);
+  ioHole.lineTo(-1.12, 1.35);
+  ioHole.lineTo(-1.88, 1.35);
+  shape.holes.push(ioHole);
+  const rearGeo = new THREE.ExtrudeGeometry(shape, { depth: 0.06, bevelEnabled: false, steps: 1, curveSegments: 36 });
+  const rear = new THREE.Mesh(rearGeo, M.case);
+  rear.position.z = D / 2 - 0.06;
+  rear.castShadow = true;
+  rear.receiveShadow = true;
+  group.add(rear);
+
+  addTorus(group, 0.665, 0.018, M.metalDark, 0, 1.34, D / 2 - 0.001, 0, 0);
+  addTorus(group, 0.605, 0.012, M.metal, 0, 1.34, D / 2 - 0.006, 0, 0);
+  for (let i = -4; i <= 4; i++) {
+    const bar = partBox(group, 0.012, 0.018, 1.16, M.metalDark, i * 0.105, 1.34, D / 2 - 0.002, 0.003, 1);
+    bar.rotation.x = Math.PI / 2;
+  }
+  for (const [x, y, w, h] of [
+    [-1.5, 1.06, 1.60, 0.035],
+    [-1.5, 0.18, 1.60, 0.035],
+    [-2.30, 0.62, 0.035, 0.90],
+    [-0.70, 0.62, 0.035, 0.90]
+  ]) {
+    partBox(group, w, h, 0.06, M.metalDark, x, y, D / 2 - 0.025, 0.008, 1);
+  }
+  partBox(group, 0.74, 0.45, 0.04, M.metalDark, -1.5, 1.59, D / 2 - 0.025, 0.015, 1);
+  for (let i = 0; i < 6; i++) {
+    partBox(group, 0.46, 0.022, 0.025, M.black, -1.5, 1.43 + i * 0.058, D / 2 - 0.005, 0.003, 1);
+  }
+
+  // board standoffs
+  const standPositions = [
+    [-1.73, -1.24], [0.0, -1.24], [1.73, -1.24],
+    [-1.73, 0.05], [1.73, 0.05],
+    [-1.73, 1.25], [0.0, 1.25], [1.73, 1.25], [0.35, 0.95]
+  ];
+  for (const [x, z] of standPositions) {
+    partCyl(group, 0.075, 0.075, 0.16, M.brass, x, 0.22, z, 14);
+  }
+
+  // PSU support rails
+  partBox(group, 1.72, 0.045, 0.07, M.metalDark, -1.5, 0.18, 2.0, 0.006, 1);
+  partBox(group, 1.72, 0.045, 0.07, M.metalDark, -1.5, 0.18, 2.54, 0.006, 1);
+  partBox(group, 0.07, 0.76, 0.06, M.metalDark, -2.31, 0.60, 2.10, 0.005, 1);
+  partBox(group, 0.07, 0.76, 0.06, M.metalDark, -0.69, 0.60, 2.10, 0.005, 1);
+
+  for (const x of [-2.17, 2.17]) for (const z of [-2.32, 2.32]) {
+    addScrew(group, x, 0.157, z, 0.042);
+  }
+
+  const lid = buildLid(W, H, D);
+  group.add(lid);
+  return { group, lid };
+}
+
+const chassisBuild = buildChassis();
+const chassisGroup = chassisBuild.group;
+const lidGroup = chassisBuild.lid;
+assembly.add(chassisGroup);
+
+/* ── mainboard ──────────────────────────────────────────────── */
+
+function addBoardTrace(parent, x1, z1, x2, z2, color = 0x1a5c50) {
+  const geo = new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(x1, 0.051, z1),
+    new THREE.Vector3(x2, 0.051, z2)
+  ]);
+  const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.48 }));
+  parent.add(line);
+}
+
+function addHeatsink(parent, w, h, d, x, y, z, mat = M.metalDark, fins = 8) {
+  partBox(parent, w, h, d, mat, x, y, z, 0.016, 2);
+  for (let i = 0; i < fins; i++) {
+    const fx = -w * 0.44 + (w * 0.88) * (i / (fins - 1));
+    partBox(parent, 0.018, h * 0.72, d * 0.78, M.metal, x + fx, y + h * 0.15, z, 0.003, 1);
+  }
+}
+
+function buildMainboard() {
+  const group = new THREE.Group();
+  const pcb = partBox(group, 3.92, 0.09, 3.16, M.pcb, 0, 0, 0, 0.035, 3);
+  pcb.receiveShadow = true;
+
+  partBox(group, 3.80, 0.018, 3.03, M.pcbLight, 0, 0.052, 0, 0.015, 1);
+
+  // CPU socket / retention frame
+  partBox(group, 0.96, 0.10, 0.96, M.pcbDark, -1.1, 0.105, -0.35, 0.025, 2);
+  partBox(group, 1.06, 0.035, 1.06, M.metalDark, -1.1, 0.152, -0.35, 0.012, 2);
+  for (const s of [-1, 1]) {
+    partBox(group, 0.86, 0.035, 0.075, M.metal, -1.1, 0.178, -0.35 + s * 0.42, 0.008, 1);
+    partBox(group, 0.075, 0.035, 0.86, M.metal, -1.1 + s * 0.42, 0.178, -0.35, 0.008, 1);
+  }
+  const lever = partBox(group, 0.06, 0.03, 0.82, M.metal, -0.58, 0.19, -0.35, 0.008, 1);
+  lever.rotation.z = 0.12;
+
+  // VRM / chipset heatsinks
+  addHeatsink(group, 0.22, 0.24, 1.12, -1.72, 0.15, -0.32, M.metalDark, 10);
+  addHeatsink(group, 1.12, 0.20, 0.23, -1.10, 0.14, -0.98, M.metalDark, 10);
+  addHeatsink(group, 1.03, 0.18, 0.22, -1.10, 0.14, 0.25, M.metalDark, 8);
+  addHeatsink(group, 0.76, 0.17, 0.48, -0.44, 0.13, 0.84, M.metalDark, 7);
+  addHeatsink(group, 0.58, 0.14, 0.32, -1.55, 0.12, 1.06, M.metalDark, 5);
+
+  // copper accents / heatpipes
+  const pipe1 = partCyl(group, 0.021, 0.021, 0.68, M.copper, -1.74, 0.31, -0.32, 12);
+  pipe1.rotation.z = Math.PI / 2;
+  const pipe2 = partCyl(group, 0.018, 0.018, 0.88, M.copper, -1.10, 0.25, -0.98, 12);
+  pipe2.rotation.z = Math.PI / 2;
+
+  // memory slots + caps
+  for (let i = 0; i < 8; i++) {
+    const z = -1.22 + i * 0.24;
+    partBox(group, 0.94, 0.055, 0.10, M.black, -0.35, 0.075, z, 0.012, 2);
+    for (const s of [-1, 1]) {
+      partBox(group, 0.055, 0.075, 0.10, M.metalDark, -0.35 + s * 0.49, 0.09, z, 0.008, 1);
+    }
+    partBox(group, 0.91, 0.010, 0.026, M.metal, -0.35, 0.106, z + 0.038, 0.002, 1);
+  }
+
+  // PCIe 5.0 slots (seven)
+  for (let i = 0; i < 7; i++) {
+    const x = 0.15 + i * 0.28;
+    partBox(group, 0.085, 0.06, 1.76, M.black, x, 0.075, 0.10, 0.009, 2);
+    partBox(group, 0.078, 0.012, 1.56, M.metal, x, 0.108, 0.10, 0.002, 1);
+    for (const s of [-1, 1]) {
+      partBox(group, 0.074, 0.055, 0.12, M.metalDark, x, 0.09, 0.10 + s * 0.90, 0.008, 1);
+    }
+  }
+  for (let i = 0; i < 4; i++) {
+    const x = 0.45 + i * 0.42;
+    partBox(group, 0.33, 0.035, 0.22, M.metal, x, 0.115, 0.06, 0.006, 1);
+  }
+
+  // M.2 mounting pads and connectors
+  for (let i = 0; i < 3; i++) {
+    const z = 0.67 + i * 0.30;
+    partBox(group, 0.94, 0.024, 0.22, M.pcbDark, -1.10, 0.07, z, 0.007, 1);
+    partBox(group, 0.055, 0.055, 0.25, M.black, -1.58, 0.095, z, 0.009, 1);
+    partBox(group, 0.035, 0.055, 0.25, M.metal, -1.51, 0.095, z, 0.006, 1);
+    partBox(group, 0.045, 0.025, 0.10, M.gold, -1.35, 0.09, z, 0.004, 1);
+  }
+
+  // ATX / EPS / headers
+  partBox(group, 0.18, 0.13, 0.60, M.black, 1.72, 0.13, -0.73, 0.012, 2);
+  partBox(group, 0.14, 0.12, 0.38, M.black, -0.46, 0.13, -1.12, 0.012, 2);
+  partBox(group, 0.14, 0.12, 0.38, M.black, -0.26, 0.13, -1.12, 0.012, 2);
+  for (let i = 0; i < 4; i++) {
+    partBox(group, 0.12, 0.06, 0.14, M.black, 1.24 + i * 0.16, 0.11, 1.15, 0.006, 1);
+  }
+
+  // rear I/O shroud
+  partBox(group, 0.72, 0.36, 0.16, M.metalDark, -1.48, 0.16, -1.36, 0.025, 2);
+  for (let i = 0; i < 4; i++) {
+    partBox(group, 0.10, 0.07, 0.035, M.black, -1.72 + i * 0.15, 0.15, -1.27, 0.005, 1);
+  }
+
+  // capacitors and small components
+  for (let i = 0; i < 26; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const r = 0.62 + Math.random() * 0.28;
+    const x = -1.10 + Math.cos(a) * r;
+    const z = -0.35 + Math.sin(a) * r * 0.82;
+    const c = partCyl(group, 0.025, 0.025, 0.075, M.metalDark, x, 0.105, z, 10);
+    c.castShadow = false;
+    partCyl(group, 0.027, 0.027, 0.007, M.metal, x, 0.146, z, 10).castShadow = false;
+  }
+  for (let i = 0; i < 18; i++) {
+    const x = -1.85 + Math.random() * 3.6;
+    const z = -1.35 + Math.random() * 2.65;
+    if (Math.abs(x + 1.1) < 0.65 && Math.abs(z + 0.35) < 0.65) continue;
+    partBox(group, 0.035 + Math.random() * 0.06, 0.035, 0.025, M.metalDark, x, 0.083, z, 0.004, 1);
+  }
+
+  // circuit traces
+  addBoardTrace(group, -1.72, -0.98, -0.50, -0.98);
+  addBoardTrace(group, -0.45, -1.35, -0.45, 0.58);
+  addBoardTrace(group, 0.00, -1.40, 1.72, -1.40);
+  addBoardTrace(group, 1.70, -1.34, 1.70, 0.70);
+  addBoardTrace(group, -1.65, 0.70, 1.63, 0.70);
+  addBoardTrace(group, -1.72, -0.32, -1.72, 1.20, 0x235f55);
+  for (let i = 0; i < 9; i++) {
+    addBoardTrace(group, 0.32 + i * 0.16, -0.95, 0.32 + i * 0.16, 1.30, i % 2 ? 0x174c43 : 0x1d6a5c);
+  }
+
+  const boardText = makeTextPlane('ASUS  Pro WS WRX90E-SAGE SE', 1.35, 0.115, '#74d9e9', '600 52px Arial, sans-serif');
+  boardText.rotation.x = -Math.PI / 2;
+  boardText.position.set(0.02, 0.062, 1.35);
+  group.add(boardText);
+
+  for (const x of [-1.78, 1.78]) for (const z of [-1.40, 1.40]) {
+    addScrew(group, x, 0.058, z, 0.038);
+  }
+  for (const x of [-0.10, 1.82]) {
+    addScrew(group, x, 0.058, -1.40, 0.038);
+  }
+
+  group.position.set(0, 0.34, 0.08);
+  group.userData.home = new THREE.Vector3(0, 0.34, 0.08);
+  return group;
+}
+
+const boardGroup = buildMainboard();
+assembly.add(boardGroup);
+
+/* ── CPU ───────────────────────────────────────────────────── */
+
+function buildCPU() {
+  const group = new THREE.Group();
+  partBox(group, 0.84, 0.055, 0.92, M.pcbDark, 0, 0, 0, 0.025, 3);
+  partBox(group, 0.68, 0.065, 0.76, M.silver, 0, 0.050, 0, 0.035, 3);
+  partBox(group, 0.54, 0.012, 0.59, M.metal, 0, 0.089, 0, 0.012, 2);
+  for (const s of [-1, 1]) {
+    partBox(group, 0.10, 0.030, 0.18, M.metalDark, s * 0.32, 0.06, -0.18, 0.008, 1);
+    partBox(group, 0.10, 0.030, 0.18, M.metalDark, s * 0.32, 0.06, 0.18, 0.008, 1);
+  }
+  const red = makeTextPlane('AMD', 0.18, 0.06, '#ffb3a0', '700 70px Arial, sans-serif');
+  red.rotation.x = -Math.PI / 2;
+  red.position.set(0.17, 0.100, 0.05);
+  group.add(red);
+  group.position.set(-1.1, 0.49, -0.27);
+  group.userData.home = group.position.clone();
+  return group;
+}
+
+const cpuGroup = buildCPU();
+assembly.add(cpuGroup);
+
+/* ── memory ─────────────────────────────────────────────────── */
+
+function makeMemoryModule() {
+  const g = new THREE.Group();
+  partBox(g, 0.86, 0.05, 0.055, M.pcbDark, 0, 0, 0, 0.01, 2);
+  partBox(g, 0.82, 0.47, 0.073, M.fanFrame, 0, 0.25, 0, 0.022, 2);
+  partBox(g, 0.72, 0.035, 0.074, M.metal, 0, 0.50, 0, 0.012, 1);
+  for (let i = 0; i < 7; i++) {
+    partBox(g, 0.66, 0.012, 0.012, M.metalDark, 0, 0.16 + i * 0.052, 0.041, 0.002, 1);
+  }
+  partBox(g, 0.80, 0.022, 0.08, M.gold, 0, 0.015, 0, 0.004, 1);
+  const tiny = partBox(g, 0.06, 0.025, 0.08, M.ledAmber, 0.31, 0.42, 0, 0.003, 1);
+  tiny.castShadow = false;
+  return g;
+}
+
+function buildMemory() {
+  const group = new THREE.Group();
+  const modules = [];
+  for (let i = 0; i < 8; i++) {
+    const m = makeMemoryModule();
+    m.position.set(-0.35, 0.67, -1.14 + i * 0.24);
+    m.userData.home = m.position.clone();
+    group.add(m);
+    modules.push(m);
+  }
+  return { group, modules };
+}
+
+const memoryBuild = buildMemory();
+const ramGroup = memoryBuild.group;
+const ramModules = memoryBuild.modules;
+assembly.add(ramGroup);
+
+/* ── M.2 storage ───────────────────────────────────────────── */
+
+function buildSSD(index) {
+  const g = new THREE.Group();
+  const colors = [M.pcbDark, M.pcb, M.metalDark];
+  partBox(g, 0.86, 0.035, 0.21, colors[index], 0, 0, 0, 0.012, 2);
+  partBox(g, 0.64, 0.026, 0.15, index === 2 ? M.silver : M.caseDark, 0.02, 0.033, 0, 0.008, 2);
+  partBox(g, 0.62, 0.012, 0.035, M.gold, -0.02, 0.049, -0.055, 0.003, 1);
+  partBox(g, 0.10, 0.012, 0.026, index === 0 ? M.ledBlue : index === 1 ? M.ledGreen : M.ledAmber, 0.22, 0.052, 0.04, 0.002, 1).castShadow = false;
+  partBox(g, 0.08, 0.02, 0.08, M.gold, -0.36, 0.02, 0.05, 0.003, 1);
+  return g;
+}
+
+function buildStorage() {
+  const group = new THREE.Group();
+  const drives = [];
+  for (let i = 0; i < 3; i++) {
+    const d = buildSSD(i);
+    d.position.set(-1.08, 0.45, 0.75 + i * 0.30);
+    d.rotation.y = Math.PI;
+    d.userData.home = d.position.clone();
+    group.add(d);
+    drives.push(d);
+  }
+  return { group, drives };
+}
+
+const storageBuild = buildStorage();
+const ssdGroup = storageBuild.group;
+const ssdDrives = storageBuild.drives;
+assembly.add(ssdGroup);
+
+/* ── fans ──────────────────────────────────────────────────── */
+
+const sharedBladeShape = new THREE.Shape();
+sharedBladeShape.moveTo(0.018, 0.07);
+sharedBladeShape.quadraticCurveTo(0.19, 0.16, 0.19, 0.47);
+sharedBladeShape.quadraticCurveTo(0.13, 0.55, 0.035, 0.53);
+sharedBladeShape.quadraticCurveTo(-0.04, 0.33, 0.018, 0.07);
+const sharedBladeGeo = new THREE.ExtrudeGeometry(sharedBladeShape, {
+  depth: 0.026,
+  bevelEnabled: false,
+  steps: 1,
+  curveSegments: 8
+});
+sharedBladeGeo.translate(0, 0, -0.013);
+
+function makeFanRotor(radius, depth) {
+  const g = new THREE.Group();
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.24, radius * 0.24, depth, 22), M.fanFrame);
+  hub.rotation.x = Math.PI / 2;
+  hub.castShadow = true;
+  g.add(hub);
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.15, radius * 0.15, depth * 0.34, 20), M.metalDark);
+  cap.rotation.x = Math.PI / 2;
+  cap.position.z = depth * 0.56;
+  g.add(cap);
+
+  const blades = 9;
+  for (let i = 0; i < blades; i++) {
+    const pivot = new THREE.Group();
+    pivot.rotation.z = (i / blades) * Math.PI * 2;
+    const blade = new THREE.Mesh(sharedBladeGeo, M.fanBlade);
+    blade.scale.setScalar(radius / 0.55);
+    blade.position.y = radius * 0.06;
+    blade.rotation.y = 0.32;
+    blade.castShadow = true;
+    pivot.add(blade);
+    g.add(pivot);
+  }
+  return g;
+}
+
+function makeCaseFan(radius = 0.58, depth = 0.24) {
+  const g = new THREE.Group();
+  const extent = radius * 2.02;
+  const bar = 0.115;
+  partBox(g, extent, bar, depth, M.fanFrame, 0, radius * 0.95, 0, 0.028, 2);
+  partBox(g, extent, bar, depth, M.fanFrame, 0, -radius * 0.95, 0, 0.028, 2);
+  partBox(g, bar, extent - bar * 1.2, depth, M.fanFrame, -radius * 0.95, 0, 0, 0.028, 2);
+  partBox(g, bar, extent - bar * 1.2, depth, M.fanFrame, radius * 0.95, 0, 0, 0.028, 2);
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+    partBox(g, 0.10, 0.10, depth + 0.012, M.noctua, sx * radius * 0.84, sy * radius * 0.84, 0, 0.02, 1);
+    const hole = partCyl(g, 0.052, 0.052, depth + 0.035, M.rubber, sx * radius * 0.84, sy * radius * 0.84, 0, 16);
+    hole.rotation.x = Math.PI / 2;
+    hole.castShadow = false;
+  }
+  addTorus(g, radius * 0.78, 0.028, M.metalDark, 0, 0, depth * 0.38, 0, 0);
+  addTorus(g, radius * 0.70, 0.012, M.metal, 0, 0, depth * 0.405, 0, 0);
+  const rotor = makeFanRotor(radius * 0.80, 0.05);
+  rotor.position.z = depth * 0.06;
+  g.add(rotor);
+  g.userData.rotor = rotor;
+  return g;
+}
+
+function buildFansAndHubs() {
+  const fansGroup = new THREE.Group();
+  const fanEntries = [];
+  const positions = [];
+  const frontXs = [-1.18, 0, 1.18];
+  for (let i = 0; i < 3; i++) positions.push({ x: frontXs[i], y: 1.18, z: -2.50, r: 0.58, row: 'front' });
+  for (let i = 0; i < 3; i++) positions.push({ x: frontXs[i], y: 1.18, z: -1.91, r: 0.58, row: 'inner' });
+  for (let i = 0; i < positions.length; i++) {
+    const p = positions[i];
+    const fan = makeCaseFan(p.r, 0.235);
+    fan.position.set(p.x, p.y, p.z);
+    if (p.row === 'inner') fan.rotation.y = Math.PI;
+    const start = 65.6 + 0.22 + i * 0.34;
+    const entry = {
+      mesh: fan,
+      start,
+      duration: 0.62,
+      offset: new THREE.Vector3(0, 0, p.row === 'front' ? -2.25 : -1.75)
+    };
+    fan.userData.home = fan.position.clone();
+    fansGroup.add(fan);
+    fanRotors.push(fan.userData.rotor);
+    fanEntries.push(entry);
+  }
+
+  const rear = makeCaseFan(0.67, 0.26);
+  rear.position.set(0, 1.34, 2.58);
+  rear.rotation.y = Math.PI;
+  const rearEntry = {
+    mesh: rear,
+    start: 65.6 + 2.42,
+    duration: 0.78,
+    offset: new THREE.Vector3(0, 0, 2.4)
+  };
+  rear.userData.home = rear.position.clone();
+  fansGroup.add(rear);
+  fanRotors.push(rear.userData.rotor);
+  fanEntries.push(rearEntry);
+
+  const hubsGroup = new THREE.Group();
+  const hubEntries = [];
+  for (let i = 0; i < 2; i++) {
+    const hub = new THREE.Group();
+    partBox(hub, 0.78, 0.42, 0.10, M.black, 0, 0, 0, 0.025, 2);
+    partBox(hub, 0.70, 0.035, 0.11, M.metalDark, 0, 0.17, 0, 0.008, 1);
+    partBox(hub, 0.60, 0.022, 0.112, M.ledBlue, 0, -0.155, 0, 0.004, 1).castShadow = false;
+    for (let p = 0; p < 6; p++) {
+      const port = partCyl(hub, 0.032, 0.032, 0.028, M.caseDark, -0.25 + p * 0.10, -0.02, 0.06, 12);
+      port.rotation.x = Math.PI / 2;
+    }
+    const label = makeTextPlane('ARCTIC', 0.34, 0.07, '#d8eef3', '700 70px Arial, sans-serif');
+    label.position.set(0, 0.055, 0.061);
+    hub.add(label);
+    hub.position.set(1.52, 1.62 - i * 0.58, 2.55);
+    hub.userData.home = hub.position.clone();
+    hub.rotation.y = Math.PI;
+    hubsGroup.add(hub);
+    hubEntries.push({
+      mesh: hub,
+      start: 65.6 + 3.55 + i * 0.60,
+      duration: 0.7,
+      offset: new THREE.Vector3(0, 0, 1.6)
+    });
+  }
+
+  return { fansGroup, fanEntries, hubsGroup, hubEntries };
+}
+
+const fanBuild = buildFansAndHubs();
+const fansGroup = fanBuild.fansGroup;
+const fanEntries = fanBuild.fanEntries;
+const hubsGroup = fanBuild.hubsGroup;
+const hubEntries = fanBuild.hubEntries;
+assembly.add(fansGroup);
+assembly.add(hubsGroup);
+
+/* ── AIO cooler ────────────────────────────────────────────── */
+
+function buildAIO() {
+  const group = new THREE.Group();
+
+  const radiator = new THREE.Group();
+  radiator.position.set(0, 1.18, -2.18);
+  partBox(radiator, 3.50, 1.18, 0.14, M.metalDark, 0, 0, 0, 0.02, 2);
+  partBox(radiator, 3.18, 1.03, 0.15, M.caseDark, 0, 0, 0.002, 0.015, 2);
+  for (let i = 0; i < 18; i++) {
+    partBox(radiator, 0.022, 1.02, 0.17, M.metal, -1.55 + i * 0.18, 0, 0.018, 0.003, 1);
+  }
+  partBox(radiator, 0.16, 1.24, 0.25, M.metalDark, -1.80, 0, 0, 0.025, 2);
+  partBox(radiator, 0.16, 1.24, 0.25, M.metalDark, 1.80, 0, 0, 0.025, 2);
+  partBox(radiator, 0.30, 0.18, 0.24, M.metal, 0.88, 0.64, 0.02, 0.025, 2);
+  partBox(radiator, 0.30, 0.18, 0.24, M.metal, 1.22, 0.64, 0.02, 0.025, 2);
+  for (const x of [-1.45, 1.45]) {
+    partBox(radiator, 0.24, 0.11, 0.30, M.metalDark, x, -0.70, -0.02, 0.012, 1);
+  }
+  group.add(radiator);
+
+  const pump = new THREE.Group();
+  pump.position.set(-1.1, 0.77, -0.27);
+  const pumpBody = new THREE.Mesh(new THREE.CylinderGeometry(0.43, 0.47, 0.28, 48), M.gpuBlack);
+  pumpBody.castShadow = true;
+  pumpBody.receiveShadow = true;
+  pump.add(pumpBody);
+  const pumpTop = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.37, 0.055, 48), M.metalDark);
+  pumpTop.position.y = 0.17;
+  pumpTop.castShadow = true;
+  pump.add(pumpTop);
+  const ring = addTorus(pump, 0.315, 0.024, M.pumpRing, 0, 0.203, 0, Math.PI / 2, 0);
+  const pumpLabel = makeTextPlane('XE360', 0.34, 0.075, '#d6f7ff', '700 82px Arial, sans-serif');
+  pumpLabel.rotation.x = -Math.PI / 2;
+  pumpLabel.position.set(0, 0.207, 0.0);
+  pump.add(pumpLabel);
+  for (const x of [-0.17, 0.17]) {
+    const fitting = partCyl(pump, 0.065, 0.075, 0.18, M.metalDark, x, 0.25, -0.10, 18);
+    fitting.rotation.x = 0.35;
+  }
+  group.add(pump);
+
+  // flexible tubes — visible progressively
+  const tubeMaterial = new THREE.MeshStandardMaterial({ color: 0x05080a, metalness: 0.20, roughness: 0.62 });
+  const tubeGroup = new THREE.Group();
+  const tubeMeshes = [];
+  const curves = [
+    [
+      new THREE.Vector3(0.88, 1.76, -2.05),
+      new THREE.Vector3(1.20, 2.00, -1.42),
+      new THREE.Vector3(1.05, 1.64, -0.42),
+      new THREE.Vector3(0.18, 1.16, -0.16),
+      new THREE.Vector3(-0.78, 0.93, -0.26)
+    ],
+    [
+      new THREE.Vector3(1.22, 1.76, -2.05),
+      new THREE.Vector3(1.48, 1.94, -1.28),
+      new THREE.Vector3(1.37, 1.50, -0.28),
+      new THREE.Vector3(0.40, 1.03, -0.42),
+      new THREE.Vector3(-0.74, 0.89, -0.42)
+    ]
+  ];
+  for (let c = 0; c < curves.length; c++) {
+    const curve = new THREE.CatmullRomCurve3(curves[c], false, 'catmullrom', 0.35);
+    const geo = new THREE.TubeGeometry(curve, 100, c === 0 ? 0.043 : 0.039, 8, false);
+    const mesh = new THREE.Mesh(geo, tubeMaterial);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.userData.totalIndex = geo.index.count;
+    mesh.visible = false;
+    tubeGroup.add(mesh);
+    tubeMeshes.push(mesh);
+  }
+  group.add(tubeGroup);
+
+  group.userData.radiator = radiator;
+  group.userData.pump = pump;
+  group.userData.tubeGroup = tubeGroup;
+  group.userData.tubeMeshes = tubeMeshes;
+  radiator.userData.home = radiator.position.clone();
+  pump.userData.home = pump.position.clone();
+  return { group, radiator, pump, tubeGroup, tubeMeshes, tubeMaterial };
+}
+
+const aioBuild = buildAIO();
+const aioGroup = aioBuild.group;
+const radiatorGroup = aioBuild.radiator;
+const pumpGroup = aioBuild.pump;
+const aioTubeGroup = aioBuild.tubeGroup;
+const aioTubeMeshes = aioBuild.tubeMeshes;
+assembly.add(aioGroup);
+
+/* ── power supply ───────────────────────────────────────────── */
+
+function buildPSU() {
+  const group = new THREE.Group();
+  partBox(group, 1.56, 0.91, 1.02, M.caseDark, 0, 0, 0, 0.035, 3);
+  partBox(group, 1.42, 0.035, 0.84, M.case, 0, 0.466, -0.02, 0.015, 2);
+  partBox(group, 1.36, 0.014, 0.78, M.black, 0, 0.486, -0.02, 0.006, 1);
+
+  const topFanMount = new THREE.Group();
+  topFanMount.rotation.x = -Math.PI / 2;
+  topFanMount.position.set(0, 0.505, 0.02);
+  const psuRotor = makeFanRotor(0.34, 0.04);
+  topFanMount.add(psuRotor);
+  group.add(topFanMount);
+  psuRotors.push(psuRotor);
+  for (let i = 0; i < 5; i++) {
+    addTorus(group, 0.38, 0.008, M.metalDark, 0, 0.499, 0.02, Math.PI / 2, 0);
+  }
+
+  for (let i = 0; i < 12; i++) {
+    partBox(group, 0.012, 0.02, 0.78, M.black, -0.66 + i * 0.12, 0.507, -0.02, 0.002, 1);
+  }
+
+  const label = makeTextPlane('SEASONIC  PRIME  PX-2200', 1.26, 0.13, '#c6d8dd', '600 58px Arial, sans-serif');
+  label.rotation.y = Math.PI / 2;
+  label.position.set(0.784, 0.02, 0.02);
+  group.add(label);
+
+  const watt = makeTextPlane('2200 W', 0.62, 0.10, '#e8d4a1', '700 90px Arial, sans-serif');
+  watt.rotation.y = Math.PI / 2;
+  watt.position.set(0.788, -0.20, -0.15);
+  group.add(watt);
+
+  partBox(group, 0.52, 0.09, 0.15, M.metalDark, -0.30, 0.35, 0.50, 0.012, 1);
+  for (let i = 0; i < 6; i++) {
+    partBox(group, 0.06, 0.06, 0.15, M.black, -0.54 + i * 0.10, 0.18, 0.53, 0.005, 1);
+  }
+
+  group.position.set(-1.5, 0.62, 2.17);
+  group.userData.home = group.position.clone();
+  return { group, rotor: psuRotor };
+}
+
+const psuBuild = buildPSU();
+const psuGroup = psuBuild.group;
+assembly.add(psuGroup);
+
+/* ── GPUs ──────────────────────────────────────────────────── */
+
+function buildGPU(index) {
+  const group = new THREE.Group();
+  const thickness = 0.35;
+
+  partBox(group, 0.055, 0.94, 2.58, M.pcbDark, 0, -0.03, 0, 0.012, 2);
+  const shroud = partBox(group, thickness, 0.78, 2.30, M.gpuBlack, 0, 0.17, -0.05, 0.04, 3);
+  partBox(group, thickness * 0.92, 0.20, 0.38, M.gpuDark, 0, 0.44, -0.93, 0.035, 2);
+
+  for (const side of [-1, 1]) {
+    partBox(group, 0.012, 0.075, 2.20, M.gpuMetal, side * (thickness / 2 + 0.006), 0.46, -0.06, 0.004, 1);
+    partBox(group, 0.012, 0.018, 2.18, M.metal, side * (thickness / 2 + 0.010), 0.40, -0.06, 0.003, 1);
+    const mount = new THREE.Group();
+    mount.position.set(side * (thickness / 2 + 0.020), 0.12, -0.53);
+    mount.rotation.y = side * Math.PI / 2;
+    const rotor = makeFanRotor(0.235, 0.045);
+    mount.add(rotor);
+    group.add(mount);
+    gpuRotors.push(rotor);
+    addTorus(group, 0.255, 0.012, M.gpuMetal, side * (thickness / 2 + 0.014), 0.12, -0.53, 0, Math.PI / 2);
+  }
+
+  // lower frame and PCIe edge
+  partBox(group, 0.26, 0.10, 2.52, M.gpuDark, 0, -0.47, -0.01, 0.02, 2);
+  partBox(group, 0.235, 0.055, 1.20, M.gold, 0, -0.565, 0.22, 0.006, 1);
+
+  // rear bracket / exhaust
+  partBox(group, 0.40, 0.98, 0.06, M.silver, 0, 0.02, 1.30, 0.015, 2);
+  for (let i = 0; i < 9; i++) {
+    partBox(group, 0.34, 0.020, 0.025, M.black, 0, -0.28 + i * 0.07, 1.338, 0.003, 1);
+  }
+  const bracket = partBox(group, 0.36, 0.18, 0.20, M.silver, 0, 0.43, 1.22, 0.012, 2);
+  bracket.rotation.x = -0.12;
+
+  // top power connector
+  partBox(group, 0.16, 0.09, 0.30, M.black, 0.02, 0.605, 0.80, 0.012, 2);
+  partBox(group, 0.09, 0.032, 0.22, M.metalDark, 0.02, 0.657, 0.80, 0.004, 1);
+
+  // accents / branding
+  partBox(group, 0.038, 0.025, 1.35, index % 2 ? M.ledGreen : M.ledBlue, 0.05, 0.558, 0.28, 0.003, 1).castShadow = false;
+  const label = makeTextPlane('NVIDIA  RTX PRO 6000', 1.18, 0.115, '#d1f2f8', '600 52px Arial, sans-serif');
+  label.rotation.y = Math.PI / 2;
+  label.position.set(thickness / 2 + 0.014, 0.23, 0.42);
+  group.add(label);
+
+  for (let i = 0; i < 6; i++) {
+    partBox(group, 0.04, 0.12, 0.18, M.gpuDark, -0.08 + i * 0.06, -0.33, -1.0 + i * 0.17, 0.006, 1);
+  }
+
+  return group;
+}
+
+function buildGPUs() {
+  const group = new THREE.Group();
+  const cards = [];
+  for (let i = 0; i < 4; i++) {
+    const card = buildGPU(i);
+    card.position.set(0.45 + i * 0.42, 1.00, 0.65);
+    card.userData.home = card.position.clone();
+    group.add(card);
+    cards.push(card);
+  }
+  return { group, cards };
+}
+
+const gpuBuild = buildGPUs();
+const gpuGroup = gpuBuild.group;
+const gpuCards = gpuBuild.cards;
+assembly.add(gpuGroup);
+
+/* ── cables ─────────────────────────────────────────────────── */
+
+function makeCable(points, radius, material, start, duration) {
+  const curve = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p)), false, 'catmullrom', 0.3);
+  const geo = new THREE.TubeGeometry(curve, 70, radius, 7, false);
+  const mesh = new THREE.Mesh(geo, material);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.userData.totalIndex = geo.index.count;
+  mesh.userData.start = start;
+  mesh.userData.duration = duration;
+  mesh.visible = false;
+  return mesh;
+}
+
+function buildCables() {
+  const group = new THREE.Group();
+  const meshes = [];
+  const add = (cable) => { group.add(cable); meshes.push(cable); };
+
+  // ATX 24-pin
+  add(makeCable([
+    [-0.94, 1.06, 1.92], [-0.58, 1.18, 1.64], [-0.98, 0.92, 1.30],
+    [-1.65, 0.53, 1.10], [-1.74, 0.42, 0.70]
+  ], 0.037, M.cable, 83.8, 1.7));
+  // EPS / CPU power
+  add(makeCable([
+    [-0.76, 1.06, 2.00], [-0.22, 1.48, 1.72], [-0.82, 1.35, 0.82],
+    [-1.52, 0.82, -0.42], [-1.55, 0.46, -1.02]
+  ], 0.031, M.cableRed, 84.5, 1.8));
+  // GPU power feeds
+  for (let i = 0; i < 4; i++) {
+    add(makeCable([
+      [-0.74 + i * 0.05, 1.07, 2.07],
+      [-0.24 + i * 0.16, 1.63, 1.86],
+      [0.22 + i * 0.32, 1.78, 1.48],
+      [0.45 + i * 0.42, 1.64, 1.16],
+      [0.45 + i * 0.42, 1.53, 0.94]
+    ], 0.025, i % 2 ? M.cable : M.cableRed, 85.0 + i * 0.42, 1.45));
+  }
+  // front cooler / pump / hub leads
+  add(makeCable([
+    [-1.10, 0.98, -0.42], [-1.71, 1.22, -0.94], [-1.80, 1.52, -1.86],
+    [-1.40, 1.58, -2.10]
+  ], 0.018, M.cableOrange, 86.7, 1.5));
+  add(makeCable([
+    [-0.72, 0.93, -0.20], [-0.34, 1.08, 0.20], [0.78, 1.14, 0.60],
+    [1.48, 1.50, 1.72], [1.52, 1.50, 2.28]
+  ], 0.018, M.cable, 87.2, 1.55));
+  add(makeCable([
+    [0.25, 0.50, 1.30], [0.70, 0.74, 1.76], [1.22, 1.14, 2.02],
+    [1.52, 1.18, 2.34]
+  ], 0.016, M.cableOrange, 87.7, 1.4));
+
+  return { group, meshes };
+}
+
+const cableBuild = buildCables();
+const cablesGroup = cableBuild.group;
+const cableMeshes = cableBuild.meshes;
+assembly.add(cablesGroup);
+
+/* ── presentation clones ───────────────────────────────────── */
+
+const PARTS = [
+  {
+    key: 'chassis', index: '01',
+    name: 'SilverStone RM52',
+    spec: '5U rackmount server case'
+  },
+  {
+    key: 'mainboard', index: '02',
+    name: 'ASUS Pro WS WRX90E-SAGE SE',
+    spec: 'EEB · socket sTR5 · 7× PCIe 5.0 x16'
+  },
+  {
+    key: 'cpu', index: '03',
+    name: 'AMD Ryzen Threadripper PRO 9965WX',
+    spec: '24 cores / 48 threads'
+  },
+  {
+    key: 'memory', index: '04',
+    name: '8× 32 GB DDR5-5600 ECC RDIMM = 256 GB',
+    spec: 'All 8 memory channels populated'
+  },
+  {
+    key: 'gpu', index: '05',
+    name: '4× NVIDIA RTX PRO 6000 Blackwell Max-Q',
+    spec: '96 GB each · 384 GB VRAM total · dual-slot blower cards, mounted side by side'
+  },
+  {
+    key: 'cooling', index: '06',
+    name: 'SilverStone XE360-TR5',
+    spec: '360 mm AIO liquid cooler · radiator mounted at the front'
+  },
+  {
+    key: 'psu', index: '07',
+    name: 'Seasonic PRIME PX-2200',
+    spec: '2200 W'
+  },
+  {
+    key: 'storage', index: '08',
+    name: 'Samsung 990 PRO 1 TB · Samsung 990 2 TB · Crucial T705 4 TB PCIe 5.0',
+    spec: 'Three M.2 NVMe SSDs — system and model storage'
+  },
+  {
+    key: 'fans', index: '09',
+    name: '6× Noctua NF-F12 industrialPPC-3000 PWM + 1× Noctua NF-A14 industrialPPC-3000 PWM',
+    spec: 'Six front intake fans · one rear exhaust fan'
+  },
+  {
+    key: 'hubs', index: '10',
+    name: '2× Arctic Case Fan Hub',
+    spec: 'Fan distribution / cable management'
+  }
+];
+
+const partGroups = {
+  chassis: chassisGroup,
+  mainboard: boardGroup,
+  cpu: cpuGroup,
+  memory: ramGroup,
+  gpu: gpuGroup,
+  cooling: aioGroup,
+  psu: psuGroup,
+  storage: ssdGroup,
+  fans: fansGroup,
+  hubs: hubsGroup
+};
+
+const showcaseWrappers = {};
+
+function makeShowcase(group) {
+  const clone = group.clone(true);
+  clone.visible = true;
+  clone.traverse(obj => {
+    if (obj.isMesh) {
+      obj.castShadow = true;
+      obj.receiveShadow = true;
+      if (obj.material && obj.material.transparent && obj.material.opacity < 0.2) {
+        obj.castShadow = false;
+      }
+    }
+  });
+  const box = new THREE.Box3().setFromObject(clone);
+  const center = box.getCenter(new THREE.Vector3());
+  const size = box.getSize(new THREE.Vector3());
+  clone.position.sub(center);
+  const maxDim = Math.max(size.x, size.y, size.z, 0.001);
+  const scale = Math.min(2.65 / maxDim, 2.45);
+  clone.scale.setScalar(scale);
+
+  const wrapper = new THREE.Group();
+  wrapper.add(clone);
+  wrapper.position.set(0, 1.42, 0);
+  wrapper.visible = false;
+  scene.add(wrapper);
+  return wrapper;
+}
+
+for (const part of PARTS) {
+  showcaseWrappers[part.key] = makeShowcase(partGroups[part.key]);
+}
+
+/* ── timeline constants ────────────────────────────────────── */
+
+const PART_START = 3.5;
+const PART_DUR = 3.1;
+const PART_END = PART_START + PART_DUR * PARTS.length;
+const ASSEMBLY_START = 36.0;
+
+const S_OPEN = 37.2;
+const S_MAIN = 39.8;
+const S_CPU = 44.3;
+const S_RAM = 49.0;
+const S_SSD = 55.2;
+const S_AIO = 59.4;
+const S_FANS = 65.6;
+const S_PSU = 71.6;
+const S_GPU = 75.6;
+const S_CABLES = 83.8;
+const S_LID = 89.6;
+const S_POWER = 93.0;
+const S_FINAL = 98.0;
+const TOTAL_DURATION = 108.0;
+
+const PRESENT_CAM = [
+  { r: 7.2, h: 3.5, a: -0.72 },
+  { r: 5.9, h: 4.3, a: 0.42 },
+  { r: 5.3, h: 3.5, a: -0.55 },
+  { r: 6.0, h: 3.8, a: 0.82 },
+  { r: 6.5, h: 3.75, a: -0.22 },
+  { r: 6.6, h: 4.0, a: 2.18 },
+  { r: 5.7, h: 3.35, a: 1.16 },
+  { r: 5.4, h: 3.9, a: 0.98 },
+  { r: 6.7, h: 3.45, a: -1.02 },
+  { r: 4.9, h: 3.3, a: 2.58 }
+];
+
+const CAMERA_KEYS = [
+  { t: 34.5, p: new THREE.Vector3(4.9, 4.2, 6.3), q: new THREE.Vector3(0, 1.15, 0) },
+  { t: S_OPEN, p: new THREE.Vector3(7.1, 4.8, 8.0), q: new THREE.Vector3(0, 1.0, 0) },
+  { t: S_MAIN, p: new THREE.Vector3(6.1, 4.8, 6.1), q: new THREE.Vector3(0, 0.55, 0) },
+  { t: S_CPU, p: new THREE.Vector3(-4.9, 3.45, -4.7), q: new THREE.Vector3(-1.1, 0.55, -0.27) },
+  { t: S_RAM, p: new THREE.Vector3(3.9, 4.45, 5.7), q: new THREE.Vector3(-0.2, 0.65, -0.2) },
+  { t: S_SSD, p: new THREE.Vector3(-5.7, 3.75, 5.0), q: new THREE.Vector3(-1.0, 0.43, 1.0) },
+  { t: S_AIO, p: new THREE.Vector3(-6.9, 4.8, -5.4), q: new THREE.Vector3(0, 1.18, -1.2) },
+  { t: S_FANS, p: new THREE.Vector3(6.9, 4.5, -5.6), q: new THREE.Vector3(0, 1.18, -1.4) },
+  { t: S_PSU, p: new THREE.Vector3(5.7, 3.8, 6.7), q: new THREE.Vector3(-1.3, 0.6, 1.9) },
+  { t: S_GPU, p: new THREE.Vector3(6.9, 4.7, -5.7), q: new THREE.Vector3(1.1, 1.0, 0.4) },
+  { t: S_CABLES, p: new THREE.Vector3(-5.8, 4.8, 6.6), q: new THREE.Vector3(0, 0.9, 1.1) },
+  { t: S_LID, p: new THREE.Vector3(7.8, 6.0, 6.4), q: new THREE.Vector3(0, 1.1, 0) },
+  { t: S_POWER, p: new THREE.Vector3(5.9, 4.4, -6.0), q: new THREE.Vector3(0, 1.0, 0) },
+  { t: S_FINAL, p: new THREE.Vector3(5.75, 4.4, -6.15), q: new THREE.Vector3(0, 1.0, 0) }
+];
+
+const ASSEMBLY_LABELS = [
+  {
+    start: S_OPEN, end: S_MAIN, no: '01',
+    name: PARTS[0].name,
+    spec: 'Opening the 5U chassis · standoffs and mounting deck exposed'
+  },
+  {
+    start: S_MAIN, end: S_CPU, no: '02',
+    name: PARTS[1].name,
+    spec: 'EEB board lowered onto standoffs · sTR5 socket · 7× PCIe 5.0 x16'
+  },
+  {
+    start: S_CPU, end: S_RAM, no: '03',
+    name: PARTS[2].name,
+    spec: '24 cores / 48 threads · seated into the sTR5 socket'
+  },
+  {
+    start: S_RAM, end: S_SSD, no: '04',
+    name: PARTS[3].name,
+    spec: 'All 8 channels populated · DDR5-5600 ECC RDIMM'
+  },
+  {
+    start: S_SSD, end: S_AIO, no: '05',
+    name: PARTS[7].name,
+    spec: 'Three M.2 NVMe SSDs · system and model storage'
+  },
+  {
+    start: S_AIO, end: S_FANS, no: '06',
+    name: PARTS[5].name,
+    spec: '360 mm AIO · front-mounted radiator · pump block on the CPU'
+  },
+  {
+    start: S_FANS, end: S_PSU, no: '07',
+    name: '6× Noctua NF-F12 industrialPPC-3000 PWM',
+    spec: 'Front intake · 1× Noctua NF-A14 industrialPPC-3000 PWM rear exhaust · 2× Arctic Case Fan Hub'
+  },
+  {
+    start: S_PSU, end: S_GPU, no: '08',
+    name: PARTS[6].name,
+    spec: '2200 W · mounted in the rear power bay'
+  },
+  {
+    start: S_GPU, end: S_CABLES, no: '09',
+    name: PARTS[4].name,
+    spec: '96 GB each · 384 GB VRAM total · four dual-slot blower cards'
+  },
+  {
+    start: S_CABLES, end: S_LID, no: '10',
+    name: 'Cable harness',
+    spec: 'ATX 24-pin · EPS 8-pin · 4× 12V-2×6 GPU power · fan and pump leads'
+  },
+  {
+    start: S_LID, end: S_POWER, no: '11',
+    name: 'Closing chassis',
+    spec: 'SilverStone RM52 lid · latches and final inspection'
+  },
+  {
+    start: S_POWER, end: S_FINAL, no: 'PWR',
+    name: 'Cerebro power-on / POST',
+    spec: 'LEDs online · fans spinning up · 384 GB VRAM initialized'
+  }
+];
+
+/* ── sound events ──────────────────────────────────────────── */
+
+const soundEvents = [];
+function addSound(t, fn) { soundEvents.push({ t, fn }); }
+
+addSound(0.35, () => audio.whoosh(0.45));
+for (let i = 0; i < PARTS.length; i++) {
+  addSound(PART_START + i * PART_DUR + 0.10, () => audio.whoosh(0.32));
+  addSound(PART_START + i * PART_DUR + 0.28, () => audio.present(i));
+}
+
+addSound(S_OPEN + 0.2, () => audio.screw(0.55));
+addSound(S_OPEN + 1.95, () => audio.thud(0.65, 62));
+addSound(S_MAIN + 0.2, () => audio.whoosh(0.34));
+addSound(S_MAIN + 2.55, () => audio.screw(0.55));
+addSound(S_MAIN + 4.15, () => audio.lock(0.9));
+addSound(S_CPU + 0.85, () => audio.whoosh(0.25));
+addSound(S_CPU + 2.6, () => audio.click(0.7, 600));
+addSound(S_CPU + 3.15, () => audio.lock(0.95));
+
+for (let i = 0; i < 8; i++) {
+  const t = S_RAM + 0.45 + i * 0.60 + 0.58;
+  addSound(t, () => audio.lock(0.32));
+}
+for (let i = 0; i < 3; i++) {
+  addSound(S_SSD + 0.35 + i * 0.85 + 0.58, () => audio.click(0.7, 1450));
+  addSound(S_SSD + 0.35 + i * 0.85 + 0.25, () => audio.screw(0.22));
+}
+addSound(S_AIO + 0.25, () => audio.whoosh(0.3));
+addSound(S_AIO + 2.0, () => audio.screw(0.45));
+addSound(S_AIO + 4.0, () => audio.lock(0.9));
+addSound(S_AIO + 5.35, () => audio.click(0.6, 960));
+
+for (let i = 0; i < 6; i++) {
+  addSound(S_FANS + 0.22 + i * 0.34 + 0.56, () => audio.click(0.62, 1050 + i * 34));
+}
+addSound(S_FANS + 2.42 + 0.7, () => audio.lock(0.62));
+addSound(S_FANS + 3.55 + 0.62, () => audio.click(0.55, 1250));
+addSound(S_FANS + 4.15 + 0.62, () => audio.click(0.55, 1150));
+
+addSound(S_PSU + 0.2, () => audio.whoosh(0.36));
+addSound(S_PSU + 2.1, () => audio.screw(0.6));
+addSound(S_PSU + 3.55, () => audio.lock(0.9));
+
+for (let i = 0; i < 4; i++) {
+  const t = S_GPU + 0.35 + i * 1.5 + 1.32;
+  addSound(t, () => audio.lock(1.0));
+  addSound(S_GPU + 0.35 + i * 1.5 + 0.15, () => audio.whoosh(0.24));
+}
+addSound(S_GPU + 6.95, () => audio.screw(0.65));
+addSound(S_GPU + 7.75, () => audio.click(0.7, 870));
+
+addSound(S_CABLES + 0.62, () => audio.click(0.45, 1750));
+addSound(S_CABLES + 1.65, () => audio.click(0.45, 1550));
+addSound(S_CABLES + 2.55, () => audio.click(0.5, 1350));
+addSound(S_CABLES + 3.65, () => audio.click(0.45, 1650));
+addSound(S_CABLES + 4.55, () => audio.lock(0.7));
+addSound(S_LID + 1.65, () => audio.screw(0.55));
+addSound(S_LID + 3.05, () => audio.lock(1.15));
+addSound(S_POWER + 0.05, () => audio.boot());
+addSound(S_FINAL + 0.15, () => audio.chimeAt(329.63, audio.ctx ? audio.ctx.currentTime : 0, 0.055, 2.2, 0.7));
+addSound(S_FINAL + 0.35, () => audio.chimeAt(493.88, audio.ctx ? audio.ctx.currentTime : 0, 0.042, 2.4, 0.7));
+addSound(S_FINAL + 0.55, () => audio.chimeAt(659.25, audio.ctx ? audio.ctx.currentTime : 0, 0.035, 2.2, 0.75));
+soundEvents.sort((a, b) => a.t - b.t);
+
+/* ── update scene ──────────────────────────────────────────── */
+
+const tmpV = new THREE.Vector3();
+
+function updateShowcases(t) {
+  for (const key in showcaseWrappers) {
+    showcaseWrappers[key].visible = false;
+  }
+  if (t >= PART_START && t < PART_END) {
+    const idx = Math.min(PARTS.length - 1, Math.floor((t - PART_START) / PART_DUR));
+    const p = (t - PART_START - idx * PART_DUR) / PART_DUR;
+    const w = showcaseWrappers[PARTS[idx].key];
+    const entry = smoothStep(0, 0.18, p);
+    const exit = 1 - smoothStep(0.88, 1, p);
+    const s = Math.max(0.001, entry * exit);
+    w.visible = true;
+    w.scale.setScalar(s);
+    w.position.set(0, 1.42 + (1 - entry) * 0.18, 0);
+    w.rotation.y = 0.28 + p * 0.72 + idx * 0.71;
+    w.rotation.x = Math.sin(p * Math.PI) * 0.025;
+  }
+}
+
+function updateScene(t) {
+  updateShowcases(t);
+
+  const assemblyOn = t >= ASSEMBLY_START;
+  assembly.visible = assemblyOn;
+
+  let lidOpen = smoothStep(S_OPEN + 0.15, S_OPEN + 2.05, t);
+  if (t >= S_LID) lidOpen = 1 - smoothStep(S_LID + 0.22, S_LID + 2.75, t);
+  lidOpen = clamp01(lidOpen);
+  lidGroup.position.set(0, lidOpen * 1.38, lidOpen * 0.32);
+  lidGroup.rotation.x = -lidOpen * 0.18;
+
+  // mainboard
+  const pBoard = smoothStep(S_MAIN + 0.15, S_MAIN + 3.15, t);
+  boardGroup.visible = t >= S_MAIN && pBoard > 0.0001;
+  boardGroup.position.set(0, 0.34 + (1 - pBoard) * 3.05, 0.08);
+  boardGroup.rotation.y = (1 - pBoard) * -0.06;
+
+  // CPU
+  const pCpu = smoothStep(S_CPU + 0.65, S_CPU + 2.85, t);
+  cpuGroup.visible = t >= S_CPU + 0.65 && pCpu > 0.0001;
+  cpuGroup.position.set(
+    -1.1 + (1 - pCpu) * 0.12,
+    0.49 + (1 - pCpu) * 2.15,
+    -0.27 + (1 - pCpu) * 0.72
+  );
+  cpuGroup.rotation.y = (1 - pCpu) * 0.7;
+
+  // memory
+  ramGroup.visible = t >= S_RAM;
+  for (let i = 0; i < ramModules.length; i++) {
+    const mod = ramModules[i];
+    const start = S_RAM + 0.45 + i * 0.60;
+    const p = smoothStep(start, start + 0.70, t);
+    mod.visible = t >= start && p > 0.0001;
+    mod.position.copy(mod.userData.home);
+    mod.position.y += (1 - p) * 1.55;
+    mod.rotation.z = (1 - p) * -0.075;
+    mod.rotation.y = (1 - p) * 0.04;
+  }
+
+  // M.2 SSDs
+  ssdGroup.visible = t >= S_SSD;
+  for (let i = 0; i < ssdDrives.length; i++) {
+    const d = ssdDrives[i];
+    const start = S_SSD + 0.35 + i * 0.85;
+    const p = smoothStep(start, start + 0.72, t);
+    d.visible = t >= start && p > 0.0001;
+    d.position.copy(d.userData.home);
+    d.position.y += (1 - p) * 0.72;
+    d.position.z += (1 - p) * -0.35;
+    d.rotation.z = (1 - p) * 0.10;
+  }
+
+  // AIO
+  aioGroup.visible = t >= S_AIO;
+  const pRad = smoothStep(S_AIO + 0.15, S_AIO + 2.05, t);
+  radiatorGroup.visible = pRad > 0.0001;
+  radiatorGroup.position.copy(radiatorGroup.userData.home);
+  radiatorGroup.position.z += (1 - pRad) * -2.65;
+  const pPump = smoothStep(S_AIO + 1.8, S_AIO + 4.05, t);
+  pumpGroup.visible = pPump > 0.0001;
+  pumpGroup.position.copy(pumpGroup.userData.home);
+  pumpGroup.position.y += (1 - pPump) * 2.05;
+  pumpGroup.position.z += (1 - pPump) * 0.42;
+  pumpGroup.rotation.y = (1 - pPump) * 0.55;
+  const pTube = smoothStep(S_AIO + 3.4, S_AIO + 5.7, t);
+  aioTubeGroup.visible = pTube > 0.001;
+  for (const m of aioTubeMeshes) {
+    m.visible = pTube > 0.001;
+    m.geometry.setDrawRange(0, Math.floor(m.userData.totalIndex * pTube));
+  }
+
+  // fans and hubs
+  fansGroup.visible = t >= S_FANS;
+  for (const entry of fanEntries) {
+    const p = smoothStep(entry.start, entry.start + entry.duration, t);
+    entry.mesh.visible = t >= entry.start && p > 0.0001;
+    entry.mesh.position.copy(entry.mesh.userData.home).addScaledVector(entry.offset, 1 - p);
+    entry.mesh.rotation.z = (1 - p) * 0.025;
+  }
+  hubsGroup.visible = t >= S_FANS + 3.4;
+  for (const entry of hubEntries) {
+    const p = smoothStep(entry.start, entry.start + entry.duration, t);
+    entry.mesh.visible = t >= entry.start && p > 0.0001;
+    entry.mesh.position.copy(entry.mesh.userData.home).addScaledVector(entry.offset, 1 - p);
+  }
+
+  // PSU
+  const pPsu = smoothStep(S_PSU + 0.15, S_PSU + 2.0, t);
+  psuGroup.visible = t >= S_PSU + 0.15 && pPsu > 0.0001;
+  psuGroup.position.copy(psuGroup.userData.home);
+  psuGroup.position.z += (1 - pPsu) * 3.0;
+  psuGroup.rotation.y = (1 - pPsu) * 0.04;
+
+  // GPUs
+  gpuGroup.visible = t >= S_GPU;
+  for (let i = 0; i < gpuCards.length; i++) {
+    const card = gpuCards[i];
+    const start = S_GPU + 0.35 + i * 1.5;
+    const p = smoothStep(start, start + 1.6, t);
+    card.visible = t >= start && p > 0.0001;
+    card.position.copy(card.userData.home);
+    card.position.y += (1 - p) * 1.9;
+    card.position.z += (1 - p) * -0.38;
+    card.rotation.x = (1 - p) * 0.10;
+  }
+
+  // Cables
+  cablesGroup.visible = t >= S_CABLES;
+  for (const cable of cableMeshes) {
+    const start = cable.userData.start;
+    const end = start + cable.userData.duration;
+    const p = smoothStep(start, end, t);
+    cable.visible = t >= start && p > 0.001;
+    cable.geometry.setDrawRange(0, Math.floor(cable.userData.totalIndex * p));
+  }
+
+  // power-up
+  const power = smoothStep(S_POWER + 0.30, S_POWER + 3.0, t);
+  for (const item of ledItems) {
+    const local = smoothStep(S_POWER + 0.25 + item.delay, S_POWER + 0.70 + item.delay, t);
+    const pulse = 0.88 + 0.08 * Math.sin(t * 6.2 + item.phase) + 0.025 * Math.sin(t * 23.0 + item.phase * 2.0);
+    item.mat.emissiveIntensity = item.base + (item.max * local * pulse);
+  }
+  powerLightA.intensity = power * (14 + 3.2 * Math.sin(t * 3.6));
+  powerLightB.intensity = power * (11 + 2.6 * Math.sin(t * 4.2 + 1.2));
+
+  const powerTime = Math.max(0, t - (S_POWER + 0.85));
+  let fanAngle;
+  if (powerTime <= 0) fanAngle = 0;
+  else if (powerTime < 3.0) fanAngle = 3.0 * powerTime * powerTime;
+  else fanAngle = 27.0 + 18.0 * (powerTime - 3.0);
+
+  for (let i = 0; i < fanRotors.length; i++) {
+    fanRotors[i].rotation.z = fanAngle * (0.78 + (i % 3) * 0.035) + i * 0.41;
+  }
+  for (let i = 0; i < gpuRotors.length; i++) {
+    gpuRotors[i].rotation.z = -fanAngle * (1.15 + (i % 2) * 0.06) + i * 0.29;
+  }
+  for (let i = 0; i < psuRotors.length; i++) {
+    psuRotors[i].rotation.z = fanAngle * 0.62 + i * 0.17;
+  }
+
+  if (t >= S_FINAL) {
+    assembly.rotation.y = (t - S_FINAL) * 0.06;
+  } else {
+    assembly.rotation.y = 0;
+  }
+}
+
+/* ── camera direction ──────────────────────────────────────── */
+
+const desiredPos = new THREE.Vector3();
+const desiredTarget = new THREE.Vector3();
+
+function sampleCameraKeys(t) {
+  if (t <= CAMERA_KEYS[0].t) {
+    desiredPos.copy(CAMERA_KEYS[0].p);
+    desiredTarget.copy(CAMERA_KEYS[0].q);
+    return;
+  }
+  const last = CAMERA_KEYS[CAMERA_KEYS.length - 1];
+  if (t >= last.t) {
+    desiredPos.copy(last.p);
+    desiredTarget.copy(last.q);
+    return;
+  }
+  for (let i = 0; i < CAMERA_KEYS.length - 1; i++) {
+    const a = CAMERA_KEYS[i], b = CAMERA_KEYS[i + 1];
+    if (t >= a.t && t <= b.t) {
+      const p = smoothStep(a.t, b.t, t);
+      desiredPos.lerpVectors(a.p, b.p, p);
+      desiredTarget.lerpVectors(a.q, b.q, p);
+      return;
+    }
+  }
+}
+
+let autoCamera = true;
+let lastInteraction = 0;
+controls.addEventListener('start', () => {
+  autoCamera = false;
+  lastInteraction = performance.now();
+});
+controls.addEventListener('end', () => {
+  lastInteraction = performance.now();
+});
+
+function updateCamera(dt, t, now) {
+  if (!autoCamera) {
+    if (now - lastInteraction > 8200) {
+      autoCamera = true;
+    }
+  }
+
+  if (autoCamera) {
+    if (t < PART_END) {
+      if (t >= PART_START) {
+        const idx = Math.min(PARTS.length - 1, Math.floor((t - PART_START) / PART_DUR));
+        const local = (t - PART_START - idx * PART_DUR) / PART_DUR;
+        const preset = PRESENT_CAM[idx];
+        const angle = preset.a + (local - 0.5) * 0.42;
+        const radius = preset.r + Math.sin(local * Math.PI) * 0.24;
+        desiredPos.set(
+          Math.cos(angle) * radius,
+          preset.h + Math.sin(local * Math.PI) * 0.28,
+          Math.sin(angle) * radius
+        );
+        desiredTarget.set(0, 1.42, 0);
+      } else {
+        const angle = -0.35 + t * 0.06;
+        desiredPos.set(Math.cos(angle) * 7.6, 3.7 + Math.sin(t * 0.45) * 0.18, Math.sin(angle) * 7.6);
+        desiredTarget.set(0, 1.25, 0);
+      }
+    } else if (t < S_FINAL) {
+      sampleCameraKeys(t);
+      const wobble = 0.038;
+      desiredPos.x += Math.sin(t * 0.23) * wobble;
+      desiredPos.y += Math.cos(t * 0.19) * wobble * 0.7;
+      desiredPos.z += Math.sin(t * 0.17 + 1.0) * wobble;
+    } else {
+      const angle = -0.82 + (t - S_FINAL) * 0.06;
+      const radius = 8.35;
+      desiredPos.set(
+        Math.cos(angle) * radius,
+        4.35 + Math.sin(t * 0.15) * 0.1,
+        Math.sin(angle) * radius
+      );
+      desiredTarget.set(0, 1.02, 0);
+    }
+
+    const smooth = 1 - Math.exp(-dt * 2.25);
+    camera.position.lerp(desiredPos, smooth);
+    controls.target.lerp(desiredTarget, smooth);
+  }
+  controls.update();
+}
+
+/* ── UI ────────────────────────────────────────────────────── */
+
+let lastUIKey = '';
+let lastPanelVisible = null;
+let lastFinalVisible = null;
+
+function setPanelVisible(v) {
+  if (v === lastPanelVisible) return;
+  lastPanelVisible = v;
+  partPanel.classList.toggle('visible', v);
+}
+
+function setFinalVisible(v) {
+  if (v === lastFinalVisible) return;
+  lastFinalVisible = v;
+  finalCard.classList.toggle('visible', v);
+}
+
+function updateUI(t) {
+  progressBar.style.width = (clamp01(t / S_FINAL) * 100).toFixed(2) + '%';
+
+  let key = '';
+  let visiblePanel = true;
+  let info = null;
+
+  if (t < PART_START) {
+    info = {
+      eyebrow: 'INITIALIZING',
+      phase: 'CINEMATIC BUILD',
+      name: 'Cerebro',
+      spec: 'AI compute platform · autonomous assembly sequence'
+    };
+  } else if (t < PART_END) {
+    const idx = Math.min(PARTS.length - 1, Math.floor((t - PART_START) / PART_DUR));
+    const p = PARTS[idx];
+    info = {
+      eyebrow: `COMPONENT ${p.index} / ${PARTS.length}`,
+      phase: 'PRESENTATION',
+      name: p.name,
+      spec: p.spec
+    };
+  } else if (t < ASSEMBLY_START) {
+    info = {
+      eyebrow: 'STAGING',
+      phase: 'ASSEMBLY BAY',
+      name: 'Cerebro',
+      spec: 'Preparing the RM52 chassis and component fixtures'
+    };
+  } else if (t < S_FINAL) {
+    let step = ASSEMBLY_LABELS[ASSEMBLY_LABELS.length - 1];
+    for (const s of ASSEMBLY_LABELS) {
+      if (t >= s.start && t < s.end) { step = s; break; }
+    }
+    info = {
+      eyebrow: `ASSEMBLY ${step.no}`,
+      phase: t >= S_POWER ? 'BOOT' : 'BUILD',
+      name: step.name,
+      spec: step.spec
+    };
+  } else {
+    info = null;
+    visiblePanel = false;
+  }
+
+  if (info) {
+    key = `${info.eyebrow}|${info.phase}|${info.name}|${info.spec}`;
+    if (key !== lastUIKey) {
+      lastUIKey = key;
+      stepNoEl.textContent = info.eyebrow;
+      phaseEl.textContent = info.phase;
+      partNameEl.textContent = info.name;
+      partSpecEl.textContent = info.spec;
+      partPanel.classList.remove('pop');
+      void partPanel.offsetWidth;
+      partPanel.classList.add('pop');
+    }
+  }
+
+  setPanelVisible(visiblePanel);
+  setFinalVisible(t >= S_FINAL);
+}
+
+/* ── interaction / sequencing ──────────────────────────────── */
+
+let started = false;
+let playing = false;
+let startWall = 0;
+let currentT = 0;
+let previousT = -0.01;
+
+async function beginSequence() {
+  if (started) return;
+  started = true;
+  playing = true;
+  startOverlay.classList.add('hidden');
+  startWall = performance.now();
+  previousT = -0.001;
+  currentT = 0;
+  autoCamera = true;
+  updateScene(0);
+  updateUI(0);
+  try {
+    await audio.unlock();
+    audio.startAmbient();
+  } catch (_) {}
+}
+
+function restartSequence() {
+  if (!started) {
+    beginSequence();
+    return;
+  }
+  audio.stopAll();
+  audio.setMuted(audio.muted);
+  autoCamera = true;
+  startWall = performance.now();
+  previousT = -0.001;
+  currentT = 0;
+  finalCard.classList.remove('visible');
+  updateScene(0);
+  updateUI(0);
+  const pose = getInitialCameraPose();
+  camera.position.copy(pose.p);
+  controls.target.copy(pose.q);
+  try {
+    audio.unlock().then(() => audio.startAmbient()).catch(() => {});
+  } catch (_) {}
+}
+
+function getInitialCameraPose() {
+  return { p: new THREE.Vector3(7.6, 3.7, 0.0), q: new THREE.Vector3(0, 1.25, 0) };
+}
+
+startButton.addEventListener('click', beginSequence);
+replayBtn.addEventListener('click', (e) => {
+  e.preventDefault();
+  if (!started) beginSequence();
+  else restartSequence();
+});
+muteBtn.addEventListener('click', () => {
+  const muted = audio.toggleMute();
+  muteBtn.textContent = muted ? 'MUTED' : 'SOUND ON';
+});
+
+function processSoundEvents(from, to) {
+  if (to <= from) return;
+  for (const ev of soundEvents) {
+    if (ev.t > from && ev.t <= to) {
+      try { ev.fn(); } catch (_) {}
+    }
+  }
+}
+
+/* ── resize ────────────────────────────────────────────────── */
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+/* ── animation loop ────────────────────────────────────────── */
+
+let lastWall = performance.now();
+updateScene(0);
+updateUI(0);
+const initialPose = getInitialCameraPose();
+camera.position.copy(initialPose.p);
+controls.target.copy(initialPose.q);
+
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.min((now - lastWall) / 1000, 0.05);
+  lastWall = now;
+
+  if (started && playing) {
+    currentT = (now - startWall) / 1000;
+    updateScene(currentT);
+    processSoundEvents(previousT, currentT);
+    previousT = currentT;
+    updateUI(currentT);
+  } else {
+    updateScene(0);
+    updateUI(0);
+  }
+
+  updateCamera(dt, currentT, now);
+  particles.rotation.y += dt * 0.008;
+  particles.position.y = Math.sin(now * 0.00008) * 0.12;
+  renderer.render(scene, camera);
+}
+
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>

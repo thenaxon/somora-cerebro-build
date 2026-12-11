@@ -1,0 +1,30 @@
+--- index.html (model original)
++++ fixed/index.html (somora fix)
+@@ -682,6 +682,7 @@
+   Object.keys(PARTS).forEach(k=>delete PARTS[k]);
+ 
+   chassis=buildChassis(); world.add(chassis);
++  PARTS.chassis={g:chassis,r:0.5,spin:false}; /* [somora fix] chassis was missing from PARTS */
+ 
+   /* mainboard */
+   const board=buildMainboard(); board.visible=false; world.add(board);
+@@ -988,16 +989,16 @@
+ ];
+ async function present(p){
+   const P=PARTS[p.key], g=P.g;
+-  g.visible=true; g.position.copy(SPOT).add(V(0,0.22,0)); g.scale.setScalar(0.7);
++  g.visible=true; if(p.key!=='chassis'){ g.position.copy(SPOT).add(V(0,0.22,0)); g.scale.setScalar(0.7); } /* [somora fix] keep chassis in place */
+   setPhase('PRESENTATION'); setLabel(p.kick,p.name,p.spec); bump();
+   if(p.key!=='chassis'){
+     whoosh(0.55,0.05);
+     await tween(0.65,e=>{ g.scale.setScalar(0.7+0.3*e); g.position.y=SPOT.y+0.22*(1-e); },EASE.out);
+   }
+-  const d=p.r*2.1+0.24;
++  const d=P.r*2.1+0.24; /* [somora fix] was p.r (SHOW entry has no r) -> NaN camera */
+   if(p.key==='chassis'){ orbitCam(V(0,0.12,0),1.2,0.6,0.34,3.4); }
+   else{ orbitCam(SPOT,d,1.0,0.34,3.3); }
+-  if(p.spin) tween(3.2,e=>{ g.rotation.y=e*1.15; },EASE.lin);
++  if(P.spin) tween(3.2,e=>{ g.rotation.y=e*1.15; },EASE.lin);
+   await wait(3.35);
+   hideLabel();
+   if(p.key!=='chassis'){

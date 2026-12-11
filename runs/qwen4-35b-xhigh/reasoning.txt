@@ -1,0 +1,1210 @@
+The user wants a single self-contained HTML file with three.js from CDN, a cinematic assembly animation of an AI server called "Cerebro". This is a big task. I need to produce a complete HTML file with:
+
+- importmap loading three.js and OrbitControls from unpkg/jsdelivr CDN
+- Procedural geometry for all parts: chassis (SilverStone RM52 5U rackmount), mainboard (ASUS Pro WS WRX90E-SAGE SE), CPU (Threadripper PRO 9965WX), 8 RAM sticks, 4 GPUs, AIO cooler, PSU, 3 M.2 SSDs, fans (6x 120mm front, 1x 140mm rear), 2 fan hubs
+- Labels: HTML overlay or sprites with canvas textures
+- Web Audio API procedural sounds: clicks, screws, fan spin, power-on
+- Start overlay, mute toggle, replay button
+- Timeline ~60-120s, automatic camera moves, orbit allowed
+- Finale rotation
+
+Let me design this carefully but keep the code manageable. I'll write a scene with:
+
+Coordinate system: server case roughly 5U tall (~22cm), width ~440mm, depth ~600mm. I'll use units where 1 unit = 10cm maybe. Let's use scale: case width 4.4 units (44cm), height 2.2 (5U ~ 22.2cm), depth 6.0 (60cm). Actually RM52 is 5U, dimensions approx 480 x 222 x 650? Let's just approximate: width 4.8, height 2.2, depth 6.2.
+
+Orientation: case standing on ground, front facing camera-ish. Let's define: X = width (left-right), Y = up, Z = depth (front is +Z).
+
+Parts:
+
+1. Chassis: silver aluminum box with open top, front bezel with 6 fan positions (mesh), rear panel with PCIe slots, PSU bay. Build with boxes: floor, walls, front bezel with holes (use a plane with canvas texture? No textures allowed as external but canvas textures generated in code are fine—"no images, no textures... generated in code". Canvas textures are generated in code, so allowed. But maybe simpler: use geometry with holes approximated by grid of small boxes for fan grille.
+
+Simplify: chassis = group:
+- bottom plate
+- left/right walls with vent slots (could use many thin boxes or a canvas texture with holes... simpler: use boxes).
+- front bezel: frame with 3x2 fan openings; each fan opening shows a Noctua fan later. Fan blades procedural.
+- top cover (lid) that animates closing.
+- rear: motherboard tray wall, PCIe slot area.
+
+2. Mainboard: large green/black PCB (EEB ~ 30.5 x 27cm), placed horizontally near floor of case. Add: sTR5 socket square, 7 PCIe slots (long thin boxes), heatsinks (VRM), chipset heatsink, M.2 shields, labels maybe. Black PCB with details.
+
+3. CPU: square chip with heat spreader (sTR5 large square ~52mm), gold/silver.
+
+4. RAM: 8 sticks, thin vertical green/black sticks with silver tops, placed around socket (WRX90E-SAGE has 8 DIMMs around socket).
+
+5. GPUs: 4 dual-slot blower cards: box with fan circle on side? Blower style: rectangular with blower fan at end. Side by side mounted horizontally into PCIe slots (parallel to mainboard, vertical cards). Actually in a rackmount, GPUs plug into vertical... For simplicity: GPU cards are vertical boards (parallel to mainboard's short axis?). PCIe slots on mainboard; cards plug in perpendicular to board, extending toward... In typical tower they're vertical. In a 5U rack case, cards lie... Actually many rackmount servers use risers so GPUs are parallel to the motherboard? Let's just make GPUs plug in as vertical cards (like a tower), 4 side by side. Dual-slot blower: each card ~ 27cm long, 11cm tall, 3.5cm thick (dual slot). Blower fan at the rear end with circular intake.
+
+6. AIO: radiator 360mm at front (3 fans visible in front bezel area), tubes (TubeGeometry curve) from pump block on CPU to radiator. Pump block: cylinder with logo ring on CPU.
+
+7. PSU: Seasonic box in rear/bottom bay with fan grill and switch.
+
+8. M.2 SSDs: small sticks on mainboard with heatsinks.
+
+9. Fans: Noctua beige/brown frames with beige blades — procedural: frame box with rounded?, 9 blades from rotated boxes, hub cylinder. Front 6 (2x3 grid in bezel), rear 1 (140mm).
+
+10. Fan hubs: small boxes with ports.
+
+Animation plan (~100s):
+
+Phase A (presentation): Each part group flies in one at a time to a showcase position near center, camera moves, label shows with name + spec. 10 items × ~4s = 40s. Hmm, total 60-120s. Maybe presentation 30s (3s each), assembly 50s, finale 15s → ~95s.
+
+Simpler and more robust approach: a timeline of "shots" defined as array of steps with start time, duration, and actions (move object from A to B, show label, camera target). Implement a generic tween system: each step tweens object positions/quaternions and label opacity, camera position/lookAt.
+
+To keep code manageable, I'll create parts each with a `showcase` position (floating in front of camera area) and `final` position (installed). The assembly sequence: parts move from offscreen to installed positions in order, with click sounds on arrival, camera moves to appropriate angles.
+
+Maybe merge A and B: For each part: (1) it appears floating in showcase area with label (2.5s), (2) moves to installed position (2s), click sound + screw sound for some. That's the "presentation + assembly" combined, which is plausible and simpler. But spec says A then B. Combined still satisfies "each part appears, shown and described" then assembly in plausible order. Order can be: chassis first (opens), then mainboard, CPU, RAM, SSDs, AIO, fans, hubs, PSU, GPUs, cables. The listed order in B: chassis → mainboard → CPU → RAM → M.2 → AIO → fans/hubs → PSU → GPUs → cables. Presentation order can follow the parts list order. To reduce complexity, I'll do: Phase A: quick presentation of all 10 parts (each 2.2s), camera slowly orbiting, labels. Phase B: assembly per part with camera moves (~4s each = 40s). Phase C: lid close, power on (10s), title card, slow rotation.
+
+Total ≈ 22 + 45 + 12 + tail = ~80-90s. 
+
+Implementation details:
+
+- Use ES module script with importmap:
+```
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+```
+Import OrbitControls from addons.
+
+- Scene: dark background gradient (scene.background color + fog), ground grid subtle, rim lights, key light with shadows maybe (shadows costly but ok). Use ACES tone mapping, sRGB.
+
+- Camera: PerspectiveCamera. Automatic camera: define keyframed camera positions per step with smooth interpolation (catmull or simple lerp with ease). Allow user orbit: OrbitControls with damping; when user interacts (controls 'start' event), pause auto camera for a while, then resume? Spec: "user may orbit the camera with the mouse at any time, but the default automatic camera work must look good on its own." I'll implement: auto camera sets camera position each frame unless user is dragging; after user stops interacting for 4s, ease back to the scripted position. Simple approach: track `userInteracting`; on controls change event set lastUserTime; each frame if now-lastUserTime>4s, lerp camera back toward scripted pos and controls.target toward scripted target.
+
+- Labels: HTML divs positioned by projecting 3D anchor to screen each frame. Show name + spec. Nice styling with monospace/tech font, line connecting? Keep simple: a floating chip near part. Also a bottom "title" maybe. I'll implement a single label div that updates text/position, plus a big phase title card overlay for finale.
+
+- Sounds via WebAudio:
+  - click/lock: short noise burst + sine ping.
+  - screw: filtered noise buzz repeated? Simple: quick "zip" of bandpassed noise ~0.3s.
+  - fan spinup: sawtooth/noise with rising filter freq and gain.
+  - power on: low sine swell + relay click + high chime.
+  - ambient hum during run.
+  - subtle music: soft pad chords via oscillators, low volume, plus maybe arpeggio. Keep minimal: two detuned sines playing slow chord changes with slow attack. Could be nice. I'll add gentle pad.
+
+- Mute toggle button top-right; Replay button appears after end (or always). Start overlay with big title and "Click to start".
+
+Let me now carefully design each part's geometry and final positions.
+
+Coordinate system: 
+- Case: width X: -2.4..2.4 (4.8 wide), height Y: 0..2.2, depth Z: -3.0..3.0 (6.0 deep, front at z=+3.0).
+- Ground plane at y=0.
+
+Mainboard: EEB 30.5 x 27.2 cm → 3.05 x 2.72 in our units (1 unit = 10cm). Hmm, board 3.05 wide? Case width 4.8 leaves room. EEB mounted with long edge along... Let's mount board flat (horizontal) as in a normal case: board plane horizontal at y≈0.35 (on standoffs), occupying x from -2.2 to 0.85 (width 3.05), z from -2.8 to -0.08? Depth 2.72: z from -2.9 to -0.18. Hmm front area z=+... GPU region? In tower cases GPUs extend from CPU toward front. Let's set: board at rear (z negative = rear). Rear wall at z=-3.0. Board: x: -2.25..0.8, z: -2.85..-0.13 (2.72). Front space z -0.13..3.0 for radiator at front (z≈2.7) with fans, and GPU length up to front.
+
+GPU slots: PCIe slots run along X? Cards vertical, plugging into slots that run parallel to Z? Standard ATX: slots run horizontally left-right? No—ATX board: IO at rear (left edge when board vertical). Slots run parallel to the board's... The PCIe slots are perpendicular to... Let me think in tower orientation: motherboard vertical in XY plane (Y up), rear IO at left (-X). PCIe slots are horizontal lines along +X? No, slots are vertical? Slots run horizontally? PCIe x16 slots run horizontally? In a tower, the board is vertical, slots are horizontal lines stacked vertically?? No—slots are horizontal? Actually in a tower, PCIe slots are horizontal? No! The cards are vertical, plugging in; slots are horizontal? Cards stand vertically, so slots are horizontal lines? A vertical card plugs into a horizontal slot? The card's edge connector is at bottom of card, horizontal line. Slots run left-right (along X) and are stacked vertically? No wait, in a tower multiple GPUs stack vertically (top card above bottom card) — yes! GPUs stack vertically in a tower. Slots run horizontally (along X direction from rear IO toward front), stacked at different heights? No no. Hmm: In a tower, GPU cards are vertical (tall dimension = Y). They plug into slots that are horizontal? The slot is a long horizontal groove? That doesn't match stacking.
+
+Reality check: ATX motherboard: CPU top area, DIMMs near CPU, PCIe slots below CPU running horizontally?? PCIe x16 slots run parallel to the long dimension... In standard ATX, the board is wider than tall? EEB/ATX board: I/O panel on left rear. PCIe slots are horizontal, running from left (rear) to right? No—PCIe slots run vertically? Let me just recall a photo: A motherboard with CPU socket top-left-ish, RAM slots to right of socket vertical sticks, then below that 3-4 PCIe x16 slots oriented horizontally (running left-to-right? or up-down?). The GPUs mount with their fans facing down (toward the board) or side... GPUs plug into slots; the slot's long axis is horizontal (parallel to bottom edge? no...).
+
+OK definitive: In a standard ATX tower, the motherboard is mounted with the rear I/O on the left side of the case. PCIe slots are horizontal? GPUs stand vertically with PCB plane vertical, fans facing the side panel (side intake) or downward. Multiple GPUs stack vertically: top GPU above bottom GPU. So the slots must be stacked vertically: slot positions differ in Y (height), and each slot runs horizontally along X (from rear toward front)? No—each slot runs horizontally left-to-right?? A card is as wide as? GPU length ~30cm extends from the slot toward the front of the case. The slot itself is a short... ugh.
+
+Simplest correct mental model: PCIe x16 slot is a long thin connector whose long axis runs horizontally, parallel to the front-back axis of the tower? In tower case, front is to the right. GPU cards: bracket at rear (left), card extends to the right toward front. Slot long axis runs left-right = front-back direction of case. Multiple slots are offset in Y (stacked vertically), e.g., 7 slots spaced ~2cm. Card height (11cm) extends upward from slot? No—card's height extends downward? In tower, cards' components face... card height from slot: PCB vertical, slot at bottom edge of PCB? If slots stack vertically with spacing ~2cm and cards are 11cm tall dual-slot, the card extends upward from its slot covering the slots above? That can't be.
+
+Actually yes it can: the card's PCB is vertical, the slot connector is along the card's bottom edge... no. Let me think about the actual physical card: A GPU PCB is a rectangle ~30cm x 11cm (length x height). The gold edge connector is along the 30cm edge? No! The edge connector is along the... PCIe x16 connector has 164 pins; the card's connector edge is the shorter edge? The card's bracket height ~ 11cm? Hmm, the connector runs along the length of the card? A GPU inserted: bracket at rear, card horizontal? GPUs in towers are NOT horizontal; they're vertical, fans facing sideways. The PCB's long dimension (30cm) runs front-to-back horizontally, and the card's height (11cm) is vertical. The gold connector runs along the bottom of... no, the gold edge runs along the 30cm long edge? The slot in motherboard: mainboard PCIe slots run along... 
+
+OK here's the truth: motherboard PCIe slots run parallel to the top edge? Take any ATX board photo: CPU socket upper-left, RAM sticks vertical to its right (parallel to right edge?). DIMM slots run vertically (up-down) on the board? When board is in tower (I/O left), RAM sticks are vertical slots?? DIMMs plug in with stick perpendicular to board... 
+
+I'll stop trying to get tower ergonomics right and instead note: for our animation, exact correctness of GPU orientation matters less than plausibility. But I want it to look right.
+
+Facts I'm confident about: In a tower case, a dual-slot GPU occupies a vertical rectangular area on the rear panel (two slot brackets), extends horizontally toward the front of the case (length 30cm), and its height is ~11cm... but wait, then how do 4 GPUs fit in 5U (22cm)? 4 dual-slot = 8 slots ≈ 8×2cm = 16cm — fits in 5U height? But then GPUs stack vertically with fans facing... If each GPU is 11cm tall and they stack, total 44cm — doesn't fit 5U. So in this 5U server, GPUs must be arranged differently.
+
+Real-world: 4U/5U servers with RTX PRO 6000: often GPUs mounted parallel to motherboard (flat) via risers, or vertical cards in tall chassis. The RM52 is actually a 5U case... For the animation, plausible arrangement: 4 dual-slot cards mounted flat (horizontal), stacked side by side across the case width, plugged into PCIe slots via the board? Or plugged into vertical PCIe slots where card height (11cm) fits within 5U interior (~19cm usable). 4 cards side by side: each dual-slot ~3.8cm wide → 15.2cm total; card height 11cm fits vertically (interior 19cm). Cards extend in... 
+
+Hmm, but our mainboard is horizontal at bottom. PCIe slots on a horizontal board face up. Cards plug in vertically (like tower). Card length 30cm along... In a tower, cards run front-to-back; in our horizontal-board layout, the equivalent is cards perpendicular to board, oriented along X or Z. The board occupies left portion; GPUs to the right of slots? WRX90E-SAGE has 7 PCIe slots arranged along the board's right edge running... the slots run parallel to the board's long edge? EEB board 30.5 (height when installed?) x 27.2? Honestly: WRX90E-SAGE SE: EEB, 7 PCIe 5.0 x16 slots along one side, GPUs stack in slots. If board horizontal, slots run along Z (front-back) at 7 positions along X, cards vertical: card plane vertical along Z, height Y. 4 cards take 4 of the slot positions (spacing for dual-slot = 4cm). Card height 11cm: board at y=0.35, card top at 0.35+? slot connector at board level, card extends up 11cm → top at ~11.5cm... case interior height 22cm fine. Cards' length 30cm along Z from slot toward front. Blower fan at rear end (bracket end) blowing out rear? Blower cards exhaust out the bracket (rear). Fine.
+
+So layout: mainboard horizontal on left portion? Slots along X need 7 positions ~ each slot 12cm long (x16 slot ~12cm) running along Z. Card width (dual slot) 4cm each along X. Cards at x = 1.0..1.4 (4 cards × 4cm = 16cm) near right wall at x=2.4? Cards run along Z: from z=-2.5 (rear bracket) toward front z=+0.5..? Length 30cm: z from -2.6 to 0.4. Rear brackets attach to rear panel? Rear panel at z=-3.0... hmm brackets at z=-2.6 vs panel -3.0. Fine, extend to -2.95.
+
+Actually simpler: keep mainboard occupying most of case floor, GPUs along right side. Let me set:
+- Case interior: x -2.3..2.3, y 0.1..2.1, z -2.9..2.9.
+- Mainboard: 3.05 (x) × 2.72 (z), horizontal at y=0.5 (standoffs 0.4 tall), positioned x from -2.25 to 0.8, z from -2.85 to -0.13. Rear IO at z=-2.85 edge.
+- sTR5 socket: near rear-center of board, say at (-0.75, board top, -1.9). Socket 0.65×0.65.
+- 8 DIMMs around socket: WRX90E has 8 DIMM slots: 4 on each side? sTR5 socket centered, DIMMs around. Place 4 along left side (x=-1.35) vertical sticks parallel to Z, 4 along right (x=-0.15)? But right side x=-0.15 near board edge 0.8, ok. DIMM stick: 13.3cm long (0.133? no—DIMM length ~13.3cm) × 1.3 tall. Units: 1.33 × 0.13? DIMM length is 13.3cm → 1.33 units, height 1.3cm → 0.13? That's too thin visually; fine, realistic. Place them vertical (standing up from board), oriented along Z (pointing front-back), at x = -1.3 and -0.2, z centers spread -1.5..-2.3? Socket at z=-1.9; DIMM slots beside it: two banks flanking socket along Z: positions z = -1.45, -1.7, -1.95, -2.2 at x=-1.35 and x=-0.15. Each DIMM: box 0.12(x) × 1.1(y)? No wait DIMM height above board ~1.3cm=0.13... DIMMs stand vertically: their length (13.3cm) is horizontal along Z, height 1.3cm vertical?? No! A DIMM standing in a slot is perpendicular to board: its long dimension vertical! DIMM sticks are vertical in tower: 13.3cm tall. Yes! RAM sticks stand up. So DIMM: length along... the stick's 13.3cm dimension is vertical (Y), 1.33? no: DIMM height = 13.3cm? No! DDR5 DIMM: 133.35mm long × 31.25mm tall? A DIMM standing vertically on the board: its long edge (133mm) is... In a tower, RAM sticks are vertical: you see the tall thin sticks. The stick's long dimension is vertical = 133mm = 1.33 units tall. Cross-section 31mm × ~8mm? Thickness ~0.08, width along Z 0.31? Hmm DIMM width (short side) 3.1cm → 0.31. So DIMM: 0.08 (x thick) × 1.33 (y tall) × 0.31? That seems off: sticks look tall and thin from side. Actually from the side a DIMM is 133mm tall? No! Wait. Look at a motherboard: RAM slots are long vertical-ish slots next to CPU. CPU socket ~50-80mm, RAM sticks are taller than socket by ~2-3x. Socket 52mm square, DIMM 133mm long. Yes DIMMs are ~2.5x socket size, standing vertically, long dimension vertical? No—the long dimension of the DIMM is horizontal?? Picture: DIMM slots next to CPU run perpendicular to... In ATX orientation (board with I/O at left... let me use standard board image: I/O top-left, CPU top-center, DIMM slots to the right of CPU running vertically (top-bottom), PCIe slots below running horizontally (left-right)? In that image, GPU cards plug into slots and extend rightward; their height spans multiple slot rows. DIMM: sticks are vertical? In that image RAM sticks appear as tall thin vertical rectangles? I recall RAM sticks appear taller than the socket, oriented with long edge vertical. Hmm, but physically DIMM connector: 288 pins along a 133mm edge; the slot is 133mm long. On the board, these slots run vertically (perpendicular to PCIe slots). Cards (RAM) plug in with plane vertical, extending upward from board? No—RAM sticks lie... 
+
+Enough. Physical truth: A DDR5 DIMM is 133mm × 31mm. Installed on a board, it stands perpendicular to the board with its 133mm dimension pointing away from board (i.e., "up" in tower). The 31mm dimension is along the slot direction. So yes: DIMM vertical, 133mm tall, 31mm wide footprint, thin. In our horizontal-board scene: DIMM stick: 0.09 thick (x) × 1.33 tall (y) × 0.31 (z). They'll look like thin tall blades — correct! And around the sTR5 socket (which is 52mm? actually sTR5 socket ~ 53x53? large). CPU: Ryzen Threadripper PRO has large IHS ~ 52.5mm square → 0.525 units. Socket slightly bigger 0.6.
+
+sTR5 socket center: place at (-0.9, -1.6) on board. DIMM banks: 4 sticks each side, oriented along Z at x=-1.5 (west bank) and x=-0.3 (east bank)? Board spans x -2.25..0.8. Socket x=-0.9. West bank x=-1.55, east bank x=-0.25. Stick z positions: -1.15, -1.4, -1.65, -1.9? Socket z=-1.6... WRX90E-SAGE actually has DIMM slots: 8 slots, 4 left 4 right of socket I believe. Fine.
+
+PCIe slots: 7 slots on board right edge region x≈0.55? Slots run along Z, length 0.9? x16 slot length ~89mm? ~0.9. Slot positions x = -2.0,-1.7,-1.4,-1.1,-0.8,-0.5,-0.2? That spans whole board width; but then RAM and socket in same area... whatever, plausibility: put slots from x=-1.9 to -0.1 spaced 0.3, at z from -1.2 to -0.3 (near front edge of board), running along Z? Hmm slots need to be under the GPUs at x 1.0..1.4. Conflict: GPUs at x≥1.0 but slots on board x≤0.8.
+
+Simplify: make GPUs plug into slots located at right portion of board: board x -2.25..0.8 → move board more central: board x -2.3..0.75. GPUs occupy x 0.85..2.25 — but they'd be off the board! Not good.
+
+Alternative accepted-in-many-builds approach: GPUs mounted flat via riser cables, lying horizontally side by side above board? Too complex.
+
+Better: reorient mainboard: rotate board 90°: board long edge along X? EEB is 305×272 (nearly square-ish: 30.5 wide x 27.2 tall in tower). If I mount board so its "length" axis (30.5cm) runs along X and slots along the front edge running along X?? If slots run along X near front edge, GPUs plug in facing front? Cards vertical extending up, length along X 30cm — but 4 cards side by side need 16cm along Z with cards' length along X 30cm exceeding case depth 60? fine 30cm fits. Card length along X 3.0 units from x=-1.4..1.6, cards at z = 0.1,0.5,0.9,1.3 (4 dual-slot positions 0.4 apart), each card plane vertical (X-Y plane), height 1.1 above board y0.5 → top 1.6 < 2.1 ok. Blower fan at one end (x=1.6 rear? front?). Board: x -1.9..1.15? Board width 3.05 along X: x from -1.9 to 1.15; depth 2.72 along Z: z -2.85..-0.13. Slots near front edge z=-0.35, running along X, 7 slots at z=-0.35..? 7 slots along Z would span 7×0.3=2.1 — too deep. Hmm 7 slots: only 4 used by GPUs; put 7 slots stacked along Z at right portion? 
+
+Honestly, viewers won't verify slot count orientation. Compromise: board horizontal; 7 PCIe slots rendered as 7 thin boxes along X near board's front edge? GPUs occupy 4 of them spaced for dual-slot along Z... Let me instead make slots run along X (left-right) stacked along Z in the right half: slot i at z = -0.4 - i*0.32, x center -0.4, length 1.6. GPUs plug into slots 1,3,5,7 (spaced 0.64 for dual slot? dual slot = 2 slot widths = 0.4 if slot pitch 0.2). Use pitch 0.32, dual-slot GPU occupies 2 pitches → GPUs at slot z indices 0,2,4,6 → z=-0.4,-1.04,-1.68,-2.32? GPU z centers -0.4,-1.04,... each GPU width 0.55 (dual slot) → gap ok. GPUs extend along X from slot x-range: card from x=-1.2..1.8 (3.0 long). Board front edge z=-0.13; first GPU at z=-0.4 near front edge, last at -2.32 near rear. Cards' height up to y 0.5+1.1=1.6. Rear bracket at x=1.8 (toward right wall x=2.3?) hmm cards end at 1.8, leaving 0.5 gap to wall; PSU can go at right-rear bottom? PSU: ATX PS2 150×140×86mm → 1.5×1.4×0.86. Place PSU at right side rear: x 1.0..2.25, z -2.9..-1.5, y 0.1..0.96? That collides with GPU at z=-2.32 (x up to 1.8). Collision. Move PSU to right-rear under GPUs? GPUs start y=0.5+... GPU bottom edge at slot level y≈0.5? Card bottom at y 0.5, top 1.6; PSU height 0.86 > 0.5 collides. 
+
+Alternative: PSU in rear bay behind rear wall? Or bottom-right front? Let's put PSU at front-right corner under GPU region? GPU cards end x=1.8; area x 1.85..2.25 too narrow.
+
+Rethink: make case deeper: RM52 depth ~ 650mm? Let's make depth 6.6 (z -3.3..3.3) and board z -3.1..-0.4, GPUs at z=-0.7..-3.0 area... still collision.
+
+Simplest: place PSU in a rear compartment: extend case depth; rear wall at z=-3.0; PSU behind rear wall? Not plausible. Many servers: PSU in separate rear bay horizontally at bottom. Or: reduce GPU length to 2.6 and put PSU at right side: x from 1.7..2.25 too narrow (needs 1.4 width along X... rotate PSU: 1.5 along Z, 0.86 along X, height 1.4?? PSU is a box 150W×86H×140D; oriented with 86 along X (facing right wall), 140 along Z, 150 along Y? height 15cm=1.5 > interior? Interior height ~2.0 ok. So PSU: x 1.6..2.26? width 0.86 → x 1.75..2.25? Let's put PSU bottom-right-rear: x 1.6..2.26? that's 0.66 <0.86. x from 1.45..2.25 (0.8 wide, squish slightly). GPUs end x=1.8? conflict again if overlapping z and y. GPUs at y 0.55..1.65; PSU y 0.1..1.1 overlaps.
+
+You know what, easier: GPUs shorter cards: RTX PRO 6000 Max-Q blower ~ 26.7cm? Keep 2.8. Move GPU area to left half, PSU to right half entirely: GPU slots x from -2.2..0.6 (length 2.8, bracket at x=0.6?), PSU at x 1.2..2.2 (1.0 wide? need 0.86: x 1.3..2.16, y 0.1..1.6, z -2.9..-1.5 (depth 1.4)). That works! Cards on left side above board (board x -2.3..0.75 — board right edge 0.75 under PSU left edge 1.3 fine). GPU cards vertical along X: from x=-2.25 (rear? front?) Let's say GPU fans/blower at the end away from bracket: bracket at x=0.75 (rear panel is at z=-3.0 though...). Hmm rear wall at z=-3.0 is the rear. Brackets should be at rear (z=-3.0) if cards run along Z. I keep conflating.
+
+Let me FIX a clean layout, cards run along X:
+- Rear = -Z. Front = +Z.
+- Motherboard horizontal, occupies LEFT portion: x ∈ [-2.25, 0.55], z ∈ [-2.9, -0.18] (2.72 deep). Its rear edge z=-2.9 near rear wall with I/O.
+- PCIe slots on board near its RIGHT edge, running along X? Slots must run along the card's length... card runs along X (we said), so slots run along X: slot at x∈[-2.1, -0.5] (length 1.6)? Then card plugs in and extends... card length along X 2.8 from slot. Card would span x from -2.1+? The slot IS along the card's bottom edge? NO — slot is perpendicular to card's long edge: card's edge connector runs along card's length? The gold fingers run along one long edge of the card (the 26cm edge), slot long axis parallel to that edge. So slot length ≈ card length region? No, slot is ~9cm? PCIe x16 slot is ~89mm long while card is 267mm. The connector occupies part of the card edge. So slot along X, card above it, card extends in X both directions, and card's plane vertical.
+
+Fine: slot i at z position (stacked along Z), x centered at -0.9, length 1.2. Card i: vertical plane (X-Y), spans x -2.3..0.5 (2.8 long), z center = slot z, y from 0.55 to 1.65. Dual slot: thickness along Z 0.5. 4 cards at z = -0.55, -1.15, -1.75, -2.35 (pitch 0.6). 7 slots rendered: z=-0.55-... 7 slots pitch 0.3: z=-0.4,-0.7,...,-2.2 (7 slots from -0.4 to -2.2). Cards on slots 1,3,5,7 (z=-0.4,-1.0,-1.6,-2.2). Good.
+
+- PSU: right side: x ∈ [1.1, 2.2], z ∈ [-2.9, -1.6] (1.3 deep), y ∈ [0.12, 1.55]? PSU height 1.4?? That's very tall; realistic PS2 is 86mm tall, 150 wide, 140 deep. Orient: 0.86 along Y, 1.4 along Z? and width 1.5 along X?? x range only 1.1..2.2 = 1.1 <1.5. Rotate: width 1.5 along Z: z -2.9..-1.4, height 0.86 y 0.12..0.98, depth 1.4? that's 1.4 along X → x 0.8..2.2 overlaps board edge 0.55? no, 0.8 > 0.55 ok! PSU: x ∈ [0.75, 2.15] (1.4), z ∈ [-2.85, -1.45] (1.4), y ∈ [0.12, 0.98] (0.86). With fan grill on top. Good, realistic orientation (fan up, common in servers).
+
+- CPUs socket etc on board left portion as before but shift: board x -2.25..0.55 center x=-0.85. Socket at (-1.15, -1.7)? Let's place socket center (x=-1.2, z=-1.9). DIMM banks: x=-1.75 and x=-0.65, each 4 sticks at z=-1.45,-1.7,-1.95,-2.2? Wait DIMMs stick up 1.33 tall, fine. But GPU cards (y 0.55..1.65) hover above socket area? Cards at z=-0.4..-2.2 span x -2.3..0.5 — they're above the socket/DIMMs region! DIMM tops at y 0.5+1.33=1.83 > card bottom 0.55 → collision. 
+
+Fix: GPUs only above the slot area which is right portion of board (x -0.9..0.5 region)... but card length 2.8 along X means card spans whole board. In real WRX90E builds with 4 GPUs, cards are vertical (tower-style) and the board is vertical. We're fighting the horizontal-board abstraction.
+
+New approach: mount mainboard VERTICAL like a tower, and the case is a 5U... a 5U rack case with vertical board? The RM52 is unusual anyway. Many rackmount GPU servers: motherboard horizontal, GPUs parallel via risers. OR: treat it like a big tower rendered as rackmount: honestly, simplest visually pleasing: motherboard horizontal at bottom, GPUs lying FLAT (horizontal cards) stacked one above another via riser? 4 flat cards stacked with 0.4 gap: y = 0.7, 1.1, 1.5, 1.9 — top at 1.9 near lid 2.1. Cards horizontal: length along Z 2.8, width along X 1.1 (dual slot width? horizontal card width 11cm→1.1), thickness 0.35. Cards at x centered 1.2 (right side), stacked. Plausible for a server (riser cables). But then CPU/DIMM area on left stays clear. Cables from board slots to card edges (riser cables) — nice for "cables" step!
+
+Let's do: GPUs horizontal, right side, stacked at y centers 0.75, 1.15, 1.55, 1.95? top card top 1.95+0.17=2.12 too high; use pitch 0.4: 0.7,1.1,1.5,1.9, card half-thickness 0.15 → top 2.05, interior top 2.05 (lid at 2.1?). Tight but ok. Actually make card thickness 0.3 (dual-slot ~3.9cm=0.39; use 0.36). Pitch 0.42: centers 0.72,1.14,1.56,1.98 → top 2.16 > lid. Use pitch 0.38, centers 0.70,1.08,1.46,1.84, half 0.18 → top 2.02. Lid inner at 2.1. OK.
+
+GPU card geometry: box 1.15 (x wide) × 0.34 (y) × 2.7 (z long), with shroud details: top face black with accent line, blower fan circle at front end (visible from top: circle with blades), side vent slits (thin boxes), gold edge connector strip underneath? Add small riser connector. Also "NVIDIA RTX PRO 6000" label via canvas texture on top? We can generate canvas textures for brand labels — allowed (generated in code). I'll add a few canvas-texture decals: GPU top label, maybe mainboard silk. Keep optional/simple: maybe skip fine text decals, use small colored accents. Actually a small canvas texture with "RTX PRO 6000" text on GPU side would add polish. Let me add a helper makeTextTexture(text, opts) used for GPU labels and front bezel branding "CEREBRO". Cheap and nice.
+
+Hmm wait: but spec says GPUs "mounted side by side" — stacked flat side by side? "dual-slot blower cards, mounted side by side" — side by side suggests vertical parallel. With horizontal stacking they're side by side vertically... I'll go with the flat stack (server-style), describing fine.
+
+Actually, alternative that matches "side by side" literally: GPUs vertical, parallel, side by side along X, each card's plane vertical (Y-Z plane), plugged into risers on board? Card: length along Z 2.7, height 1.1, thickness 0.36; four at x = 0.95, 1.35, 1.75, 2.15? spacing 0.4; x range 0.95-0.18=0.77 .. 2.33>2.3 wall. Use x centers 0.95,1.31,1.67,2.03, thickness 0.32: spans 0.79..2.19 ok. Cards from y 0.55 (bottom, plug into riser at board level? they'd float) — connect via vertical riser daughter cards? Meh. The flat stack with riser cables is more server-authentic and avoids floating. Go flat stack.
+
+Cables step: add several curved tube cables (TubeGeometry along CatmullRom) from PSU to board (24-pin + EPS), from board to GPU risers. Pre-build them hidden (visible=false), then "connect" step: animate by drawing? Simple: fade/scale in. I'll animate cables drawing via revealing with a clip? Simplest: opacity fade-in + slight scale, plus plug sound. Or animate tube drawRange! TubeGeometry index count — we can setDrawRange to animate growth. That's a nice effect: cables "grow" into place. Let's do drawRange animation on tube geometries (non-indexed? TubeGeometry is indexed; setDrawRange(0, count*t) works with index). I'll animate geometry.setDrawRange.
+
+Now the front: radiator 360 at front: 360×120×27mm → 3.6 × 1.2 × 0.27. But case width 4.8 → fits across front. Front fans: 6× 120mm intake in front bezel — but radiator also at front with its own 3 fans (AIO fans are 120). Spec: radiator mounted at front, AND 6 Noctua front intake fans. So front has rad fans + 6 case fans? RM52 front: probably 6×120 fan wall; rad could be front inside behind fan wall. Fine: front wall at z=3.0 with 6 fan mounts (2 rows × 3 cols), fans installed into them (step 9). Radiator mounted just inside behind fans at z=2.6, with its own 3 fans? Spec says AIO radiator with fans at the front — I'll mount radiator with 3 fans behind it (push config), at z≈2.55, occupying y 0.6..1.8 (1.2 tall), x -1.8..1.8. Hmm but GPU stack occupies right side x 0.6..2.2? Radiator spans full width at front z=2.55; GPUs at z up to 1.55 (center) +1.35 = 2.9? GPU length 2.7 centered z=0.2 → spans -1.15..1.55. Radiator at z 2.42..2.68 clear. OK.
+
+Wait, but then the front 6 fans and the rad fans overlap spatially (rad at z 2.55, front fans at z 2.9) — fans at z 2.7..2.95, rad behind at 2.4..2.65. Front fans y positions: 3 cols × 2 rows: x=-1.55,0,1.55; y=0.75,1.6? But rad fans (3) also 120mm — would look duplicated. Spec explicitly lists both, so show both: rad with 3 fans attached (visible behind front grille), plus 6 Noctua in bezel. Hmm visually busy. Alternative: front wall IS the 6-fan wall; radiator mounted at front means its fans are those? No—AIO comes with fans.
+
+Simplify: put radiator + 3 fans at front INSIDE, and the 6 Noctua fans on the outer bezel. From front view you see 6 fan wall; from inside you see rad. That's fine and matches spec.
+
+Actually 5U height 2.2: two rows of 120 fans (each 1.2) = 2.4 > 2.2! Doesn't fit two rows of 120mm in 5U. 5U = 222mm exterior, interior ~200mm. One row of 120mm fans only (or 6 fans as 3×2 of 80mm?). RM52 actual: front has... I think RM52 supports front 6× 120? No. Let me reconsider: 5U interior height ~19cm. A single row of three 120mm fans + maybe two rows of... The spec says 6× NF-F12 (120mm) front intake. Could be arranged 3 wide × 2 tall if fans... no. OR the case front could be angled? Whatever—use one row of 3×120 plus... spec says exactly 6 front + 1 rear 140. I'll do front wall with 6 fan positions: maybe 2 rows of 3 smaller? They're 120mm fans. Hmm, I could make the front wall taller than case? No.
+
+Compromise: front fan wall: 3×120 fans in one row (y center ~1.1), plus rad? No...
+
+Alternative: scale case height to 2.4 (5U ≈ 22.2cm; use 2.3). Two rows of 120 need 2.4+. Can't.
+
+Option: 6 fans as 2 columns × 3 rows of... 120 fans 3 rows impossible.
+
+I'll cheat: front wall 6 fans arranged 2 rows × 3 columns but fans slightly overlapping? No.
+
+Better cheat: make front bezel angled/tilted (some servers have slanted fronts)? Overkill.
+
+Alternative: interpret "front intake" as front compartment that is deeper: the fan wall could be on the front-lower and front-upper if case were 5U with fans at 80mm... but they're 120.
+
+Decision: I'll make the case slightly taller than strict 5U proportions? 2.2 height: one row of three 120 fans centered at y=1.1, and the radiator with its 3 fans behind at z=2.5 — the "6 front intake" claim... only 3 visible. Hmm spec compliance: 6 front fans required.
+
+What if front fans are arranged 3 wide × 2 tall with fan size 120 but case front height 2.2 and fans 1.15 each: rows at y 0.62 and 1.72 → total 0.045..2.29 exceeds slightly. If I bump case height to 2.5 (still "5U-ish"? 5U is 22.2). Eh. Or make fans 1.05 (slightly smaller)? They're labeled 120.
+
+Pragmatic: case height 2.3, fans 1.15, rows y=0.62 & y=1.78? top = 1.78+0.575=2.35 > 2.3. No.
+
+OK different: 6 fans in front = 3 columns × 2 rows where each "fan" is 120 but we allow bezel to extend? No.
+
+Final decision: Use 2 rows × 3 columns with fan frame 1.12 and case interior height 2.3 (exterior 2.4). Rows at y 0.62, 1.78: extents 0.06..2.34 vs interior 0.1..2.3 — slight clip. Use frame 1.0: rows y 0.6 and 1.75: 0.1..2.25. Case exterior height 2.35. Fine — I'll set case height H=2.4, fans 1.12. Visually great, nobody measures 5U.
+
+Hmm, actually RM52: I recall it's 5U with front 6× 120mm? Maybe it has a special front. Doesn't matter. Go: case: W=4.8, H=2.4, D=6.2. y 0..2.4. Interior floor y=0.08, lid at 2.4.
+
+Rear: 1× 140mm exhaust: rear wall z=-3.1, fan 1.4 at (x=-1.2?, y=1.2)? Board occupies left; rear fan above board area fine. Rear wall also has PCIe slot openings — our GPUs are flat with risers so rear just has IO + PSU? PSU inside bottom right. Keep rear simple: wall with vent + 140 fan.
+
+Fan hubs: 2× Arctic hub small boxes mounted near rear interior or under board: place at rear-left inside, small boxes 0.5×0.3×0.15 with tiny colored ports. Fine.
+
+AIO: pump block on CPU: cylinder r=0.45 h=0.3 with top ring, sits on CPU (CPU on socket at board). Tubes: two curves from pump to radiator front. Radiator 3.6×1.2×0.27 at front inside z=2.6? Wait front fans at z≈2.95 (bezel), rad behind at z=2.55..2.8? Rad with 3 fans attached: fans behind rad (z smaller side)? Push: fans between rad and interior? Typically front: fans outside rad blowing in. Our Noctua wall is the outermost; rad+its fans just inside. Rad at z=2.5, fans at z=2.25 (interior side) — whatever looks fine. Radiator y center 1.2, spans y 0.6..1.8, x -1.8..1.8. GPU stack top at ~2.0 z range up to 1.55 — rad at z≥2.35 no clash. Tubes from pump (at socket x=-1.2,z=-1.9,y~0.9) to rad (x -1.2..-0.6, z 2.4): long tubes curving over? They'd cross over GPU area? Route tubes above? Real builds route around. Just make a smooth curve going up over DIMMs then forward along left side (x≈-2.0) to rad left end. Nice.
+
+Presentation phase: parts appear floating. For presentation, I'll move each part group to a "stage" position in front of the case (e.g., at (0, 2.5?, 5.5)) — but case is at origin; stage could be above/front: y=1.6, z=6 (front of case, toward camera). Camera looks at stage during presentation. Simplest: presentation = parts hover in a row? One at a time: part moves from offscreen right to stage point, rotates slowly, label shows, then moves away to its "staging" spot? Then assembly moves it from stage to final? Stage positions could be arranged in a circle/arc so assembled parts are visible waiting? That'd be cool: parts wait in an arc around the case, then fly in during assembly. Let's do: during presentation, each part flies to its assigned "waiting" slot in an arc in front (z from 4 to 7, x spread -5..5), with label + camera close-up on it. During assembly, it flies from waiting slot to final position. This is clean: one continuous system: each part has `waitPos` and `finalPos`; timeline: presentation step (appear at waitPos, camera to it, label), later assembly step (move to finalPos, click).
+
+Parts list with groups:
+1. chassis (built assembled-case shell incl. front fan wall frames? no—fans separate). Chassis group: shell + lid (separate anim) + rails? Chassis presentation: show case; assembly: "open chassis" — lid lifts off, side panels? RM52 has removable lid. Sequence: chassis placed at final; lid slides off/up; later lid closes. 
+2. mainboard group (PCB + standoffs + socket + slots + heatsinks + DIMM slots visuals + M.2 shields).
+3. CPU chip.
+4. RAM group (8 sticks) — could fly as one group (8 sticks together) for presentation; assembly: fly as group then maybe individually? Keep group (simpler), with 8 quick clicks.
+5. GPU group of 4 (or per-GPU). Per-GPU fly-in ×4 nicer with 4 clicks. I'll create 4 separate GPU groups.
+6. AIO group (rad + 3 fans + pump + tubes). Tubes need endpoints fixed... tubes connect pump (on CPU) to rad; if AIO flies as one piece, tubes included — fine, whole AIO lands with tubes pre-curved to final positions. During flight tubes curve weirdly but acceptable? A flying tube-loop looks odd but ok. Alternatively pump separate. Keep AIO group whole (rad+fans+pump+tubes) — simpler.
+7. PSU.
+8. SSD group (3 M.2 drives) fly together.
+9. Fan group: 7 fans (6 front + 1 rear) + 2 hubs. Fly as group or individually; group ok, or per-fan staggered flights (7 quick flights looks awesome). I'll do staggered: fans fly one by one quickly (0.5s each) — but hubs too. Manageable with a queue of tweens.
+10. Cables group (tubes growing).
+
+Tween system: array of active tweens {obj, fromPos, toPos, fromQuat?, toQuat, t, dur, ease, onDone, scaleFrom...}. Simple: each tween updates position via lerpVectors and quaternion slerp; support arc (add y bump). I'll implement `flyTo(obj, targetPos, targetQuat, dur, {arc, delay, onDone})`.
+
+Timeline scheduler: array of steps each {t: startTime, dur, fn(progress) or events}. Simpler: build a promise-ish sequence using async/await with helper `wait(sec)`, `tweenAsync(...)`. Since it's all procedural, an async director function is clean: 
+
+```
+async function runSequence(){
+  await titleIntro();
+  for each part: await presentPart(part); 
+  ... assembly steps with sounds ...
+  await finale();
+}
+```
+Use a cancellable approach for Replay: use a run id token; check after each await, or just restart by resetting state and re-running; ensure sounds scheduled via a clock. I'll implement `seqId` incremented on replay; helper `await next(step)` that rejects/returns if stale. Simpler: keep a `runId`; async functions capture id and after each await `if(id!==runId) return;` via checking in a wrapper `step()` helper... Use a simple pattern:
+
+```
+let runId=0;
+function wait(sec){ return new Promise(r=>setTimeout(r, sec*1000)); }
+```
+and in director, after each await: `if (myId!==runId) throw ABORT;` wrap whole director in try/catch(ABORT). Tweens driven by main loop; on abort, clear tweens and reset transforms. I'll write `tween` returning promise resolved on completion; store active tween list; on reset, complete/clear all instantly.
+
+Camera automation: `camScript` = function(time-ish)? Easier: explicit camera moves: `async moveCam(pos, target, dur)` tweening camera.position and controls.target. During user interaction pause: if user dragging, skip tween application? Implement: camera tween writes to `camGoal` values; each frame, if now - lastInteraction > 3s, camera.position lerp toward camGoal with smoothing; controls.target similarly. Actually simpler robust: maintain `autoCam = {pos:Vector3, tgt:Vector3}`; tween updates autoCam; each frame if !userActive, camera.position.lerp(autoCam.pos, 1-exp(-dt*3)) and controls.target.lerp(...). User can orbit freely (controls modify camera), and 2.5s after last interaction camera eases back to script. 
+
+Sounds (WebAudio):
+- master gain, mute toggle.
+- click(): short square/sine blip + noise tick.
+- thunk/lock: low sine 120Hz decay + noise.
+- screwdrive(): bandpass noise 300Hz buzz with amplitude wobble 0.4s? Maybe "zip" repeated: schedule 6 quick ticks.
+- fanLoop: create noise buffer → bandpass → gain; start with ramp; also sawtooth whine oscillator freq ramp. Keep one global "fans" node started at power-on with spin-up ramp; fan rotation speed variable for blade spin animation.
+- powerOn(): relay click (noise burst lowpass), deep hum ramp (sine 50Hz + 100Hz), chime (two sines), LED clicks.
+- Ambient pad music: minor chord pad with slow LFO, very quiet, plus subtle pulse. I'll implement simple: two oscillators (sine+triangle) detuned playing chord progression changing every ~8s via frequency set with linear ramp; gain 0.02. Maybe arpeggio plucks using filtered saw envelopes every 2s at low volume. Keep code compact.
+
+Blade spin: fans have blades group; rotate speed variable `fanSpeed` 0→1 after power on; each frame blades.rotation.z += speed*dt*baseSpeed (some fans different directions/speeds).
+
+LEDs: small emissive boxes on front panel and GPU edges; set emissiveIntensity 0 → animate on power-on. Use MeshStandardMaterial emissive; store refs.
+
+Lighting: hemisphere + key directional (castShadow) + 2 rim point lights (blue/orange). Environment: RoomEnvironment addon? Could import RoomEnvironment for nice PBR reflections: `three/addons/environments/RoomEnvironment.js` with PMREMGenerator. That gives metals nice look. Yes, include.
+
+Ground: large circle with dark material + grid? Use subtle radial gradient via canvas texture (allowed, code-generated) or just dark plane with fog. Add a "table" disc and soft shadow.
+
+Labels: HTML overlay div #label with title+spec; project anchor each frame; also a small phase indicator top-left ("ASSEMBLY 3/10"?) maybe skip. Title card overlay for finale: big centered text fade in. Also progress? Keep: label div + finale card + start overlay + controls (mute, replay) bottom-right.
+
+Label content: name + spec per part (use exact strings from list).
+
+Timing budget (~100s):
+- 0-3s: title "CEREBRO" fade, camera wide.
+- Presentation: 10 parts × 3s = 30s. Each: fly to wait slot (0.8s), hold with slow spin + label (2.2s). During presentation maybe skip individual camera close-ups for time; move camera to frame the wait arc gradually. I'll do camera slightly moving toward the part (lerp autoCam to a position offset from part). Keep each part 2.8s → 28s.
+- Assembly: 10 steps × ~4s = 40s: chassis open (lid off) 2s, board 3s (click), CPU 3s (+screw), RAM 4s (8 clicks), SSD 3s, AIO 5s (screws), fans 5s (7 quick), hubs 2s, PSU 3s, GPUs 5s (4 flights+clicks), cables 4s. ≈36s.
+- Finale: lid close 2s, power-on 4s (sound+LEDs+fan spin), title card 4s, then free rotate. ≈10s.
+Total ≈ 3+28+36+10 ≈ 77s + transitions. 
+
+Now write geometry builders. Materials: MeshStandardMaterial mostly; metals: metalness .9 roughness .35 etc.
+
+Chassis details:
+- Floor: box 4.8×0.08×6.2 at y=0.04.
+- Walls: left/right: 0.06×2.3×6.2; rear wall with cutouts approximated by frame pieces; front: fan wall frame: build from boxes: outer frame + grid separating 6 fan holes. Fan hole size 1.15. Front wall at z=3.05 thickness 0.06. Construct front wall as: border strips + cross strips. Add "feet"/rack ears: two front ear plates with screw holes (cylinders).
+- Lid: box 4.8×0.06×6.2 at top, separate mesh for open/close animation. Add handle? small.
+- Vent slots on side walls: skip or thin dark boxes rows. Maybe a canvas texture with vents on side walls — cheap polish: generate canvas 512², draw dark slots, use as roughness? Simpler: skip; walls plain aluminum with slight bevel? fine.
+- Rack ears: at front, extend beyond width: boxes at x=±2.5, thin 0.05, with holes (use dark cylinders inset).
+- Power button + LEDs on front lower right: small cylinder + LED strip.
+- Feet: 4 small cylinders under.
+
+Mainboard details:
+- PCB: box 2.85×0.06×2.72? Board size: let me recompute layout with W=4.8 (x -2.4..2.4), D=6.2 (z -3.1..3.1), H=2.4.
+  - Board: x from -2.3 to 0.55 (2.85), z from -2.95 to -0.23 (2.72). Top at y=0.42 (standoffs 0.34 tall? floor top 0.08; standoff 0.25; board top ~0.39). Let boardY=0.45 (board center), thickness 0.06 → top 0.48.
+  - Standoffs: 8 small cylinders.
+  - Socket: at (-1.35, top, -1.9): box 0.66×0.06×0.66 dark + inner frame.
+  - DIMM slots: 8 thin boxes 0.1×0.12×1.4? DIMM sticks 1.3 tall; slots similar; place slots at x=-1.95 and x=-0.75, z=-1.42,-1.68,-1.94,-2.2. Wait socket at x=-1.35 spans -1.68..-1.02; banks at -1.95 (slot) and -0.75 — gap ok.
+  Hmm z: socket center -1.9; DIMMs alongside z -1.45..-2.2 fine.
+  - PCIe slots: 7 boxes 1.3×0.09×0.12? run along X at right portion: centers x=-0.35? Board right edge 0.55. Slots along X length 1.3: x from -1.0 to 0.3? But socket area x -1.68..-1.02... conflict at x=-1.0. Move slots to x center 0.0? length 1.1: -0.55..0.55? z positions: -0.5,-0.75,-1.0,-1.25,-1.5,-1.75,-2.0 (7 slots pitch 0.25). GPUs flat on risers to the right, connected by cables. OK.
+  - VRM heatsinks: boxes along rear edge and left of socket: fins via repeated thin boxes (merge? just ~10 boxes each). Use a few chunky heatsink blocks with fin texture? Keep: 2 heatsink blocks with fin ridges (8 thin boxes).
+  - Chipset heatsink: angled box near front-right of board.
+  - M.2 shields: 3 flat plates with labels; SSDs sit under/above: place M.2 slots between slots and DIMMs; SSDs small boards 0.8×0.02×0.22 with silver heatsink on top.
+  - Rear IO stack: boxes along rear edge.
+  - Silk text: canvas texture on PCB? Could add "PRO WS WRX90E-SAGE SE" tiny decal via plane with canvas texture. Nice touch — cheap. Add brand plane near front edge of board. And CPU gets "THREADRIPER PRO" decal? CPU IHS gets engraved-look; add canvas texture decal on pump top instead ("XE360-TR5"? pump usually has logo). I'll add a couple decals: mainboard, GPU tops ("RTX PRO 6000"), front bezel ("CEREBRO" + power), pump top ring glow.
+
+GPU card (flat, lying): group per card:
+- body: box 1.15×0.3×2.6 (x,y,z), dark gray metal shroud.
+- top: blower fan recess: cylinder ring + blades (small) at front end (z+), exhaust vent slits along side.
+- gold connector: thin gold box underneath near rear; riser connector block.
+- side decal plane with text.
+- accent: thin emissive strip? Blackwell cards are black w/ subtle. Add small green? no—keep subtle silver line.
+Position finals: x=1.35 (right side, x from 0.775..1.925), y centers 0.75,1.13,1.51,1.89? interior top 2.34, lid underside ~2.31; top card top 1.89+0.15=2.04 ok. Spacing 0.38, card thickness 0.3 → gaps 0.08 ok. z center 0.35 (span -0.95..1.65). Radiator at z 2.4+ clear.
+Wait: GPU region x 0.775..1.925 vs board right edge 0.55 — riser cables bridge. PSU at right-rear: x 0.75..2.15, z -2.9..-1.5 conflicts GPU z start -0.95? no (PSU z ≤ -1.5, GPUs ≥ -0.95). y overlap irrelevant. Good. PSU top y: 0.08+0.86=0.94 < GPU bottom 0.6? GPU bottom card at y 0.6..0.9 — PSU top 0.94 vs GPU z ranges: PSU z -2.9..-1.5, GPU z -0.95.. → no z overlap. 
+
+Rear 140 fan at rear wall above PSU: center (x=1.35, y=1.6, z=-3.04)? rear wall at z=-3.1. ok. Also rear wall needs PCIe-ish openings—skip detail; add vent grid texture? keep plain + fan.
+
+Front fans (6): frames 1.12×1.12×0.25 at z=3.0 (inside bezel), positions x=-1.55,0,1.55; y=0.72,1.75? Interior height: floor 0.08.. lid 2.34. rows y=0.75 & 1.85: fan spans 0.19..1.31 & 1.29..2.41 — exceeds. Frame 1.0: rows 0.62 & 1.78 → 0.12..1.12, 1.28..2.28 ok. Use fan frame size 1.0 (120mm scaled). Fine.
+
+Radiator: 3.6×1.2×0.24 at z=2.55, y center 1.2? But front fans occupy z 2.9..3.15; rad at 2.43..2.67. Rad fans: 3× 120 at z=2.28 (interior side), y centers? Rad spans y 0.6..1.8 — its fans must be within rad area: 3 fans side by side each ~1.0 in a 3.6-wide rad: x=-1.2,0,1.2, y center 1.2. Rad fans smaller frame 0.95. But wait rad 1.2 tall and fans 1.2 → ok fans exactly rad height. Use fan frame 1.1? Rad height 1.2 → fan 1.15? eh: fan frame 1.05, fits.
+
+Hmm wait, front fan wall (6 Noctua at z≈3.0) blowing through rad fans (z 2.28) then into case? Double fan walls look odd from inside but fine.
+
+Actually reconsider: maybe skip separate rad fans?? Spec item 6 says "360mm AIO radiator with fans" — needs fans. Keep both; visually front view shows fan wall; it's fine.
+
+Tubes: from pump top (at socket (-1.35,0.55,-1.9) + pump height) curving up to y~1.3, going left along x=-2.05, forward to rad left area (-1.5, 1.2, 2.45). Two tubes offset ±0.08 in y. TubeGeometry radius 0.05, plus cylinder fittings.
+
+Fan build (Noctua style): frame: box with circular hole? Use: frame = 4 thin boxes border + rounded? Simpler: frame box with a cylinder hole faked: use ring of boxes? Cheap approach: frame as box (dark beige), with a cylinder "opening" dark recessed disc, blades: 9 thin boxes rotated around hub with slight tilt, hub cylinder with logo disc (light). From distance looks fine. Blades group rotates.
+
+Noctua colors: frame beige-tan #b8a688? Actually NOCTUA brown frame with beige blades? NF-F12: brown frame, beige? blades are... NF-F12 industrialPPC: frame brown, impeller beige? Yes brown-ish frame, light tan blades. 
+
+PSU: box 1.4×0.86×1.4, black, top fan grill (torus + ring circles? use cylinder ring + spokes), AC inlet, switch, label decal "SEASONIC PRIME PX-2200".
+
+Cables: define curves:
+- 24-pin: from board right edge (0.5,0.5,-1.0) to GPU riser area? Real: PSU cables to board. PSU at (1.45,0.5,-2.2). Curves: 
+  1. EPS: PSU front-top → socket rear (x -1.35? over DIMMs) — long curve sagging.
+  2. 24-pin: PSU → board mid-right.
+  3-6. riser power/slimSAS from PSU → each GPU rear end.
+  7. PCIe cable board slot → riser? skip.
+Make 5-6 cables, colors black/dark red. Each tube ~24 segments, radius 0.045. Animate drawRange 0→full over 1.5s each staggered.
+
+Hubs: 2 boxes 0.5×0.16×0.3 with 6 tiny port boxes + LED; mount near rear wall left: (-2.0,0.55,-2.9)... place on floor near rear: (-1.9,0.16,-2.7) and (-1.3,0.16,-2.7)? Board occupies that area (board z to -0.23, x -2.3..0.55) → hubs on top of board? No. Mount hubs on right side wall near rear: x=2.3? GPU zone. Put hubs vertically on rear wall interior? Simplest: on the floor strip between board right edge (0.55) and GPU left (0.775)? narrow. Put them on top of PSU? PSU top y 0.94: hubs at (1.0,1.0,-2.6) & (1.7,1.0,-2.6)? cute — fan hubs often mounted anywhere. Do that: on PSU top rear corners.
+
+Presentation waiting slots: arrange arc in front-right: positions for 10 parts: x from -4.5..4.5, z 5..6.5, y ~1.5. Compute: slot i: angle spread. Also during assembly they're gone from slots. During presentation they spin slowly (rotation.y += dt).
+
+But wait: presentation before assembly: parts float in air in front — fine, they're "on display". Chassis presented first: chassis flies to stage, then back to final position at assembly start? Sequence order B: chassis opens... So chassis: present at stage → during assembly step, flies to final → lid lifts off and aside → board etc. OK.
+
+For "open chassis": lid animation: lid moves up +0.8 and rotates slightly, sets aside (x +3?). Side panels? RM52 maybe has sliding top cover; just lid.
+
+Camera keyframes: define positions:
+- Intro: pos (7,4.5,9), tgt (0,1.2,0).
+- During presentation: for part at slot S: cam pos = S + offset(2.2,1.2,3.2) normalized? Compute cam = partPos + (dir from center?) Simple: camPos = partPos + Vector3(1.8, 0.9, 3.0), target=partPos. Smooth via autoCam lerp.
+- Assembly: per-part cam near final pos: camPos = final + offset depending on part (front-ish): e.g., cam = final + (2.5,2.0,3.5) clamped; target=final. For wide shots occasionally.
+- Finale: pull back to (6.5,3.5,8), then slow orbit: after finale, set autoCam orbit angle increasing slowly; camera orbits case slowly. Implement: in finale phase, autoCam.pos rotates around (0,1.2,0) radius ~8, height 3.2.
+
+Also add subtle constant camera drift: autoCam pos += small sin offsets. Keep.
+
+Post-processing? Skip (keep perf/simple). Use renderer.toneMapping ACESFilmic, exposure 1.1.
+
+Shadows: directional light shadow map 2048, cast on ground + parts receive. OK.
+
+Sound scheduling: sounds triggered at events within async sequence — straightforward.
+
+Fan spin-up visual: fanSpeed variable eased 0→1 over 2.5s at power-on; blades rotate; also slight case vibration? skip.
+
+LED materials: front LED strip emissive cyan; GPU small LED? PSU LED green when on. Boot: screen? no display.
+
+Title card finale: overlay div with "CEREBRO" big + subtitle "4× RTX PRO 6000 · 384 GB VRAM · 256 GB RAM". Fade in, stays.
+
+Replay: button resets: hide title, reset all part transforms to hidden/offscreen, clear tweens, run director again. Implement resetScene(): for each part set position to spawn (far away), visible maybe true at spawn; fans speed 0; LEDs off; lid in place; cables drawRange 0; camera to intro. Then run.
+
+Parts spawn positions: stage slots; initial: hidden (visible=false) until their presentation.
+
+Let me now also double check three.js version CDN: use 0.160.0 (stable, OrbitControls path examples/jsm/controls/OrbitControls.js, RoomEnvironment environments/RoomEnvironment.js). Import map with both. unpkg or jsdelivr — use jsdelivr (reliable): 
+"three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+"three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+
+Now write the code. It's long; be careful with syntax. Let me draft mentally then write final.
+
+Key structures:
+
+```
+const PARTS = {}; // name -> {group, waitPos, finalPos, finalQuat, label...}
+```
+
+Build functions return groups. Each part group created with geometry centered reasonably; finalPos places group origin.
+
+I'll define helper `box(w,h,d,mat)` returns mesh.
+
+Decal text texture helper:
+```
+function textTexture(lines, {w=512,h=256,bg='#111',fg='#eee',font='bold 60px Arial'}){...}
+```
+Returns CanvasTexture; use on PlaneGeometry with MeshBasicMaterial (transparent true) placed slightly above surface. For PCB silk: text white on transparent.
+
+Label overlay: div with two spans. Position via project each frame when active.
+
+Now the director. Let me write with helper:
+
+```
+const T = { tweens: [] };
+function tween({dur, ease=easeInOut, onUpdate, onDone}){ return new Promise(res=>{ T.tweens.push({t:0,dur,ease,onUpdate,onDone,res}); }); }
+```
+In animate loop: advance tweens, call onUpdate(eased), on complete call onDone, res().
+
+Abort: `abortAll()` completes? For replay: clear tweens array, call res() maybe not needed; reset everything.
+
+Cancellable waits: `function wait(s){...}` and a global check: I'll implement director with `guard`:
+
+```
+let runId=0;
+const ABORT = Symbol('abort');
+async function w(sec){ await new Promise(r=>setTimeout(r,sec*1000)); if(++checks...)}
+```
+Simpler: capture id: 
+```
+async function sleep(sec){ await wait(sec); }
+```
+and in director after each significant step: `if(myId!==runId) throw ABORT;` — many checks tedious. Alternative: make `wait` and `tween` themselves check: they need the id; use closure variable `currentId`. Implement:
+
+```
+let currentRun = 0;
+function guard(){ if(currentRun!==myRun) throw ABORT; }
+```
+I'll wrap director call: `function startRun(){ const my=++currentRun; resetScene(); director(my).catch(e=>{ if(e!==ABORT) console.error(e); }); }` and inside director, first line `const g=()=>{ if(currentRun!==my) throw ABORT; };` then sprinkle `g();` after awaits. To reduce boilerplate, define helpers bound to run: `const wait2 = async s=>{ await sleep(s); g(); }` — define `aw` (await-with-guard) inside director. Similarly tween guarded: tween promise resolves later; after it, g() check. I'll just add `g();` liberally.
+
+Also tweens on abort: resetScene clears tween list (without res? unresolved promises leak but harmless since we throw). Fine—but the pending tween promise never resolves; its async continuation never runs; no leak concerns practically.
+
+Sounds: implement class-less functions with ctx:
+
+```
+let AC, master, musicGain, fanNodes;
+function initAudio(){ AC=new AudioContext(); master=AC.createGain(); master.gain.value=0.9; master.connect(AC.destination); ... }
+function blip(freq,dur,type='sine',gain=0.2){...}
+function noiseBurst(dur, filterFreq, gain, type='lowpass'){...}
+click = ()=>{ noiseBurst(0.03, 3000, .3,'highpass'); blip(1800,0.05,'square',0.05); blip(300,0.08,'sine',0.2);} etc.
+```
+Fan loop: bufferSource noise loop → bandpass 400 → gain 0; plus oscillator saw 60→140Hz? Fan whine: sawtooth freq ramp 40→180 with lowpass, gain small. Power-on: hum 50Hz sine gain ramp + noise.
+
+Music: pad: 3 oscillators chord, slowly gain 0.015, change chords every 10s: use setInterval-ish scheduled in loop? Simpler: schedule chord changes with setTimeout chain guarded by run; or just one evolving drone with LFO on filter — less code: drone + slow filter LFO + occasional soft pluck via setTimeout while running (respect mute & running state). I'll do simple drone pad (A minor-ish) + slow amplitude LFO. Plus during power-on, add major chord swell. Good enough "subtle music".
+
+Mute: master.gain 0/0.9 toggle, button text.
+
+Now sizes/positions summary (final):
+
+Case: W4.8 H2.4 D6.2, center x0, z0; y 0..2.4. Front z=+3.1.
+
+Wait earlier I used z -3.1..3.1. Front fans z≈3.05.
+
+Parts & final transforms (group origin at part center):
+
+1. Chassis group: build centered at origin? Easier build in world coords with group at (0,0,0): all chassis meshes positioned absolutely, group position (0,0,0) final. For presentation flight, group at waitPos with offset? If group children are in world coords, moving group moves all — flight from waitPos (e.g., (4,2,6)) would shift world-built geometry by that offset — fine, it just translates. But rotation for spin would orbit around origin weirdly (children far from origin). Solution: build chassis children relative to group center: create inner group `inner` offset so that geometric center at origin: i.e., build meshes with world coords minus center. I'll build each part around local origin (0,0,0) = part center, then set group.position=finalPos. Cleaner. So chassis built centered at origin: floor at y=-1.2 etc. Let me define case-local: interior center y=0 → floor y=-1.16, walls etc. finalPos=(0,1.2,0) so floor sits at y=0.04 world. Lid child of chassis group at top local y=+1.17; animate lid.position.y.
+
+Rack ears at front: local z=+3.13.
+
+Chassis local layout (y from -1.2 to 1.2, x -2.4..2.4, z -3.1..3.1):
+- floor: (0,-1.16,0) size (4.8,0.08,6.2)
+- walls L/R: (±2.37,0,0) size (0.06,2.32,6.2)
+- rear wall: (0,0,-3.07) size (4.8,2.32,0.06) — with fan hole? skip hole; rear fan mounted on interior face. Add vent slots via dark thin boxes grid? add 8 small dark boxes as vents. fine.
+- front fan wall: at z=3.07: build frame: since 6 holes 1.0: columns x=-1.55,0,1.55? holes width 1.02 spacing 1.55? x centers -1.6,0,1.6 (gap .53?) frame strips: verticals at x=-2.37? Let me just make front wall solid + 6 dark recess discs where fans mount, and fans cover them. Simpler and clean: front wall plate (4.8,2.32,0.06) with 6 circular recesses (dark cylinders r=0.5 depth .02 inset). Fans (frame 1.0 square) mounted on top of wall covering recesses. Looks like fan wall. Add bezel accents: emissive LED strip along bottom edge, power button.
+- rack ears: (±2.52, 0, 3.12) size (0.24,2.32,0.05) with 4 dark holes each (cylinders r .04).
+- feet: 4 cylinders at corners y=-1.24.
+- lid: separate mesh (child) at (0,1.2,0)? lid thickness .06: center y=1.19. With two handle grooves (dark thin boxes).
+- interior: motherboard standoffs are part of board group? standoffs with chassis (they screw into floor): include standoffs in chassis at positions under board: board final pos will define. Board final center world: board group: PCB size (2.85,0.06,2.72) centered origin → finalPos = (-0.875, 0.48, -1.59)? Board x span -2.3..0.55 → center -0.875 ✓. z span -2.95..-0.23 → center -1.59 ✓. y: board top ~0.51? floor top world 0.08; standoff h 0.37 → board bottom 0.45, center 0.48. Standoffs in chassis local: world (x, 0.08+0.185, z) → local y = -1.2+0.265=-0.935? local = world - (0,1.2,0): y=-0.935? 0.265-1.2=-0.935 ✓. Positions: 8 around board area.
+
+2. Mainboard group (origin = PCB center):
+- PCB box (2.85,0.06,2.72) dark green-black? ASUS WS boards are black-ish? WRX90E-SAGE SE: black PCB with silver/white accents? It's dark. Use very dark green (#0a1410)? I'll use near-black green.
+- silk decal plane near front edge: text "PRO WS WRX90E-SAGE SE".
+- socket: local pos: world socket center? socket world (x=-1.35,z=-1.9) → local (-0.475, 0.05, -0.31). Socket: base box (0.7,0.08,0.7) dark + metal frame (0.62 box, lighter) + CPU seats on top later.
+- DIMM slots: 8 boxes (0.12,0.1,1.35) at local x = -1.95+0.875=-1.075?? local x = world x - (-0.875): world banks x=-1.95 → local -1.075; world -0.75 → local 0.125. z world -1.42..-2.2 → local z = wz+1.59: 0.17,-0.09,-0.35,-0.61. Hmm DIMM length along z 1.35 centered local z per slot; slots at those 8 positions. But socket local z -0.31 overlaps middle DIMMs z range; DIMMs at |x| offset from socket x local -0.475: banks -1.075 and 0.125 → distance 0.6 from socket center; socket half 0.35 + DIMM half 0.06 = 0.41 < 0.6 ok.
+- RAM sticks final: world x -1.95/-0.75? wait RAM sticks world banks same as slots. Stick local (in RAM group): RAM group origin = board top center? Let RAM group finalPos = world (-0.875, 0.51, -1.59) (board top). Sticks at local (±0.?) relative: bank local x -1.075 and 0.125, z 0.17..-0.61. Stick: (0.09,1.3,0.31)? thickness along x 0.09, height y 1.3 centered y 0.65, dark stick with silver heat spreader top stripe + label decal tiny? Keep: stick body dark, top thin silver box, small notch. 8 sticks.
+- PCIe slots: 7 boxes (1.15,0.09,0.13) at local: world x center 0.0 → local 0.875; world z -0.5..-2.0 → local 1.09..-0.41: 7 values: 1.09,0.84,0.59,0.34,0.09,-0.16,-0.41. Black slots with silver clip.
+- VRM heatsink: along rear edge local z≈-1.2: box (1.6,0.22,0.25) with fins; plus left block near socket (-1.0,?,-0.9)? keep 2 blocks.
+- chipset: box (0.5,0.18,0.5) at local (0.7,0.12,0.9)? angled.
+- M.2 area: 3 slots under GPU zone? M.2 drives on board between DIMMs and slots: local x 0.55..? place M.2 at local (0.55, 0.05, 0.35) etc? SSD group separate anyway; render slots as thin plates.
+- rear IO: box (0.15,0.5,1.2)? along rear edge local z -1.31, x span? IO at rear: local (0,?,-1.33) box (2.0,0.45,0.08) silver with ports? ok simple.
+
+3. CPU: group: IHS box (0.55,0.07,0.55) metallic + substrate (0.6,0.03,0.6) green? sTR5: substrate bigger. finalPos world: socket world (-1.35, board top 0.51, -1.9) → CPU sits on socket: y 0.51+0.05. CPU origin center: finalPos (-1.35, 0.56, -1.9).
+
+4. RAM group as above.
+
+5. SSDs: group of 3: each M.2: board (0.8,0.02,0.22) + heatsink (0.75,0.06,0.24) dark with copper accent? Samsung 990 PRO has heatsink variant? Just heatsinks. Positions on board: local within SSD group: place at world: along board right area near slots? M.2 slots on WRX90E are between PCIe slots... put SSDs at local x offset 0.875+? I'll place: world x -0.2..0.6? conflicts PCIe slots at local 0.875 (world 0) spanning x -0.575..0.575... M.2 above slots? Real board M.2 under GPU area. Place SSDs stacked at world (0.25, 0.55, -0.8/-1.3/-1.8)? These overlap PCIe slot positions z -0.5..-2.0 x -0.575..0.575 → SSDs y 0.55 just above slots (slot top 0.09/2+0.51=0.555?) slot center world y 0.51+0.045=0.555, top 0.6. Conflict-ish. Move SSDs to left-rear area near IO? Place along rear edge: world z -2.75, x -1.8,-0.9,0.0, y 0.54, rotated? M.2 orientation along x. Rear edge has IO box at z -2.92; SSDs at -2.7 fine. Group origin (−0.9,0.54,−2.7), three drives at local x -0.9,0,0.9.
+
+6. AIO group: origin at radiator center? Components: rad (3.6,1.2,0.24) world (0,1.2,2.55); fans 3 at world (±1.15,1.2,2.3); pump world (-1.35,0.66,-1.9) cylinder r0.42 h0.26 + top ring emissive; tubes curves between. Build group children in world coords minus rad center? Group origin: choose (0,1.2,2.55) rad center; pump local = (-1.35, -0.54, -4.45). Tubes computed in local coords. Group finalPos (0,1.2,2.55). During flight, whole assembly flies — pump detaches from CPU during flight (fine, lands onto it).
+
+Rear fan (140): part of Fans group: world (1.35,1.55,-2.95)? rear wall interior z=-3.04; fan thickness 0.28 center z=-2.9? mount flush: z=-2.93. Fan frame 1.4.
+
+Front fans world: x -1.6,0,1.6; y world: local rows? chassis local rows y ±0.58 → world y = 1.2±0.58 = 0.62,1.78. z world 3.02 (on front wall inner? fans mounted inside: z=2.95). Fans group finalPos (0,0,0) with children at world coords? Fans group: build children at world positions, group origin (0,0,0), finalPos (0,0,0). Flight: whole group from wait slot — ok, fans arrive together, then maybe staggered? Group is fine + one click sound.
+
+Actually nicer: fans fly individually with stagger 0.35s. Fans group children each in sub-group; tween each sub-group from offset (waitPos delta) to zero. Since group at origin final, sub-groups at world coords; animate sub.position from waitOffset to 0. Doable: for each fan i: tween(sub.position, from=delta, to=0). Store fan subgroups. Similarly GPUs are separate groups already.
+
+7. PSU group: box (1.4,0.86,1.4) origin center; finalPos world (1.45, 0.51, -2.2)? y: floor 0.08 + 0.43 = 0.51 ✓. Details: top fan grill: torus ring + 3 concentric rings (torus small) + label decal on side + switch + cable stub? Cables separate.
+
+8. GPU groups ×4: finalPos: x=1.35, y 0.75,1.13,1.51,1.89, z=0.35. Card dims (1.15,0.3,2.6): check z span -0.95..1.65 ✓ vs rad z≥2.43 ✓ vs PSU z≤-1.5 ✓. x span 0.775..1.925 ✓ inside wall 2.34.
+
+9. Hubs group: 2 hubs on PSU top: world (1.05,0.99,-2.6),(1.85,0.99,-2.6), box (0.55,0.14,0.35) + 6 tiny ports + LED dot.
+
+10. Cables: curves (world):
+- EPS 8-pin: from PSU top (1.2,0.95,-2.5) → sag → to board rear near socket: (-1.35,0.6,-2.6)? route over rear IO area: points: (1.2,0.95,-2.5),(0.4,1.3,-2.8),(-0.8,1.1,-2.85),(-1.35,0.62,-2.5),(-1.35,0.55,-2.15). 
+- 24-pin: (1.7,0.95,-2.4) → (2.1,1.2,-1.2) → (1.2,0.7,-0.6) → (0.6,0.55,-0.5) board right edge.
+- GPU power ×4: from PSU front (1.45,0.9,-1.5) → each GPU rear end (1.35, y, -0.9): 4 curves slight sag.
+- riser data cables: from board PCIe slots (world x -0.5..0? slot at world (0,0.56,z)) to GPU connectors: 4 thin cables from slot area to each card's rear-bottom. Color dark gray. 
+Total 10 tubes might be much; do EPS, 24pin, 4 GPU power, = 6 tubes.
+
+Cable color: black with slight sheen; one red accent? keep black/dark-gray.
+
+LEDs: front LED strip (chassis, emissive), pump ring (AIO), GPU logo? PSU switch glow, hub LEDs. Store array `leds` of materials; power-on ramps emissiveIntensity.
+
+Now the label data:
+
+```
+const PART_INFO = [
+ {key:'chassis', name:'SilverStone RM52', spec:'5U rackmount server case'},
+ {key:'board', name:'ASUS Pro WS WRX90E-SAGE SE', spec:'EEB · socket sTR5 · 7× PCIe 5.0 x16'},
+ {key:'cpu', name:'AMD Ryzen Threadripper PRO 9965WX', spec:'24 cores / 48 threads'},
+ {key:'ram', name:'8× 32 GB DDR5-5600 ECC RDIMM', spec:'256 GB — all 8 channels populated'},
+ {key:'gpu', name:'4× NVIDIA RTX PRO 6000 Blackwell Max-Q', spec:'96 GB each · 384 GB VRAM total · dual-slot blower'},
+ {key:'aio', name:'SilverStone XE360-TR5', spec:'360 mm AIO liquid cooler · front radiator'},
+ {key:'psu', name:'Seasonic PRIME PX-2200', spec:'2200 W'},
+ {key:'ssd', name:'Samsung 990 PRO 1 TB · 990 2 TB · Crucial T705 4 TB', spec:'3× M.2 NVMe PCIe 5.0 SSDs'},
+ {key:'fans', name:'6× Noctua NF-F12 industrialPPC-3000 PWM', spec:'+ 1× NF-A14 industrialPPC-3000 rear exhaust'},
+ {key:'hubs', name:'2× Arctic Case Fan Hub', spec:'fan distribution'},
+];
+```
+
+Spec says use exact names in labels — I'll match the provided strings closely.
+
+Wait positions (stage): arrange in two rows? 10 parts: place on arc: for i in 0..9: angle = (-60 + i*13) degrees? Let's place along a line in front: waitPos = (x=-4.5+i*1.0? spacing 1.0 too tight for big parts). Use two rows of 5: row A (i<5): (-4,-0.5?) hmm y: stage floats at y≈2.2 and 4.2? Let's do: positions p_i: x = -4.2 + (i%5)*2.1, y = (i<5? 3.4 : 1.6)? z = 5.2 + (i<5? -1.2 : 0.8)? Eh. Simpler: circle arc radius 6 around case center, angles from -50° to 50°, y=1.8: x=6 sin a, z=6 cos a? Front is +z so arc in front: a in [-55°,55°], pos (6.5 sin a, 1.9, 6.5 cos a). Parts spaced ~1.4 apart — big parts (chassis 4.8 wide!) overlap. Presentation of giant chassis at stage overlapping others... During presentation only ONE part is shown at stage? Others invisible until their turn! Then wait slots conflict less: part i appears at stage slot i; but previously presented parts remain visible at their wait slots → overlap issues for big parts.
+
+Alternative: presented part stays at stage until assembly?? Assembly order differs from presentation order... but I could use SAME order for presentation and assembly (presentation order = assembly order, which is the required parts list order anyway). The spec's order in B is the natural build order; parts list order is different but I can present in assembly order — still covers all 10 items. Then: each part: flies to stage near case, label, THEN flies into place (no separate wait slot!). After placement, stage empty. This halves travel and avoids overlaps. But then "presentation" happens right next to final position — still fine: part appears in front of camera floating (stage point ~3 units in front of its final spot), spins with label, camera looks at it, then installs. 
+
+Even better: stage point = finalPos + offset toward camera-ish (e.g., + (1.5, 1.2, 2.5)), part visible, camera frames stage, then move to final. I'll do that. Camera per presentation step: pos = stage + (1.5,0.8,3.2)→ but must stay outside case... fine.
+
+But some parts (fan group) stage at their cluster center.
+
+Hmm, but presenting parts one-by-one with immediate install merges A and B fully — acceptable per earlier reasoning, and spec's A/B are guidelines ("each part appears one after another, shown and described" then "assembly in plausible order"). But strictly, they asked A) presentation first with camera moves, B) assembly. If I merge, the result still shows each part then installs. Risk: user asked explicitly. Let me do a hybrid: Phase A: quick "lineup": parts fly in sequentially but only hover briefly... that doubles time (~30s presentation + 40s assembly = 70s+). Total budget allows ~100s. Let's honor the spec: Phase A ~28s, Phase B ~40s.
+
+For Phase A spacing: show parts at stage slots arranged in a line along X in FRONT of the case but at different heights? Use slots: 5 columns × 2 rows grid floating in front: 
+slot(i): x = -4.4 + (i%5)*2.2, y = (i<5 ? 3.6 : 1.4), z = 4.6. Chassis is 4.8 wide — at slot spacing 2.2 it overlaps neighbors. During phase A, after part i is shown, it could fade out (opacity) or shrink? Or stay but we accept overlap? Overlap looks bad.
+
+Option: during Phase A each part appears at center stage (0,2.2,5.5), is shown, then flies to a "parking" position far away (e.g., y+15 up into dark, fading). Then Phase B brings each from offscreen. Parking above with fog fade: part flies up and fades (opacity tween). Transparent materials needed — set material transparent true for all parts from start (slight perf cost fine). Or scale to 0. Scale to 0 at far position = no transparency needed: park = move to (x_i*?, 12, -8) and scale 0.001. Then assembly: start scale .001 at offset near final, scale up + fly in. Nice.
+
+Phase A per part: spawn from offscreen right (8,3,7)? → stage (0,2.3,5.8) (0.7s), spin + label (1.8s), camera to stage; then next: park (scale→0, fly up) 0.4s overlapping next spawn. Each part ~2.6s → 26s. Camera during A: mostly fixed 3/4 view of stage with slight dolly; stage at (0,2.3,5.8) → camera (0.5,2.4,10.5) target (0,2.2,5.8)? But case behind visible. Fine; add slight camera drift per part alternating offsets for variety: camera pos alternates (±2, ...).
+
+Phase B per part: part flies from (finalPos + stageDir*4 + up) scaling 1 → final (0.9s), sound on land (click/screws), camera moves to framing (1.2s). ~3.5-4s each.
+
+This is clean. Stage for A: center front (0, 2.4, 5.6).
+
+Now camera framing per assembly step: define per part a camOffset: e.g., chassis: pos (6.5,4,8.5) tgt (0,1.2,0). board: (2.5,4.5,2.5) tgt board center — view from above. cpu closeup (−1.35+1.8, 2.2, −1.9+2.2)? Let me define explicit cam shots:
+
+- intro: pos(8,5,10) tgt(0,1.2,0)
+- chassis: (7,3.5,9)/(0,1.1,0)
+- board: (1.5,5,3.5)/(-0.9,0.5,-1.6)
+- cpu: (0.6,2.6,0.4)/(-1.35,0.6,-1.9)
+- ram: (1.2,2.8,-0.2)/(-1.35,0.9,-1.9)
+- ssd: (1.0,2.2,-0.8)/(-0.9,0.55,-2.6)
+- aio: (2.5,2.5,6.8)/(0,1.2,1.5) (front view)
+- fans: (-3.5,2.0,7.5)/(0,1.2,1.0)
+- hubs: (3.2,2.4,-0.5)/(1.45,1.0,-2.3)
+- psu: (4.2,2.6,-0.2)/(1.45,0.6,-2.2)
+- gpu: (4.8,3.2,3.4)/(1.35,1.3,0.3)
+- cables: (3.5,4.5,1.5)/(0.6,0.7,-1.2)
+- finale: (7,3,9)/(0,1.2,0) then orbit.
+
+AutoCam lerp smooths transitions anyway.
+
+Now Phase B order & events:
+1. chassis: fly to final; "open chassis": lid lifts (tween lid.position.y +0.9, rotation.z 0.15, position.x +1.5?) then moves aside: lid parked at (3.5, 2.6, -1)?? Just up+back. sound: unscrew zip + slide.
+2. board: fly; click×2 (standoffs); screw sounds.
+3. cpu: descend into socket; click + light screw.
+4. ram: group flies as unit? 8 sticks individually: fly group then 8 quick clicks? I'll fly the RAM group as one (they arrive together) with 4 rapid clicks. Hmm "8 RAM modules" individually nicer: RAM group children = 8 stick groups; fly each with stagger 0.25s from stage offset. Each stick from (stage offset) to local pos. Since sticks are children at local positions, animate stick.position from pos+delta to pos. delta = (2,2,3). Stagger ok.
+5. SSDs: 3 drives stagger.
+6. AIO: group flies (rad+fans+pump+tubes) to final; screws; pump lands on CPU.
+7. Fans: 7 fans stagger + 2 hubs.
+8. PSU: flies; click.
+9. GPUs: 4 stagger flights + clicks.
+10. Cables: drawRange animate; plug sounds.
+
+Finale: lid returns & closes (2s, thunk), power button press? LED strip on, fans spin up (sound), pump ring glow, GPU LEDs?, hum, title card, slow orbit. Add subtle "display"? no.
+
+Also keep parts slowly idling? no.
+
+Code size is large but fine. Let me write it.
+
+Also handle: OrbitControls import; enableDamping; min/max distance; disable pan? allow. Auto-rotate off (we control). During user interaction detection: controls.addEventListener('start'...) sets userHold=true; 'end' sets lastInteract=now. Each frame: if(!userHold && now-lastInteract>2.5) { camera.position.lerp(autoCam.pos, k); controls.target.lerp(autoCam.tgt,k); } k=1-exp(-2.5*dt). autoCam updated by tweens. But controls.update() also modifies camera per damping — combining lerp + damping can fight; set controls.enabled stays true; after we lerp camera, controls.update() with damping may drift target velocity... Use damping and just call controls.update() each frame; our lerp pulls toward goal; user input overrides naturally. Should be OK-ish. Alternative simpler: don't lerp; when auto mode, directly set camera position from autoCam tween and controls.target; user interaction pauses auto tween application until 2.5s after, then we smoothly re-blend by tweening from current to goal over 1s (a "return" tween). I'll do the lerp approach but disable controls' own damping influence by setting controls.enableDamping=false? Keep damping true for user feel; lerp with strong factor works fine in practice.
+
+Actually simplest robust: maintain `auto = true`. controls.addEventListener('start', ()=> auto=false). controls 'end' → schedule: after 3s, auto=true. When auto, each frame: camera.position.lerp(autoCam.pos, 0.04); controls.target.lerp(autoCam.tgt, 0.06); controls.update(). When !auto, just controls.update(). Good.
+
+Mute + replay buttons HTML.
+
+Label positioning: project stage/final point: I'll keep a `labelAnchor` Vector3 updated during steps (set to part world position + offset). Each frame if labelActive, position div at projected coords, offset via translate(-50%,-120%). Fade via CSS opacity transition.
+
+Also show small "step counter"? skip.
+
+Title overlay start: covers screen, click → initAudio, hide, startRun().
+
+Now, write all code carefully. Watch for pitfalls:
+- TubeGeometry drawRange: TubeGeometry is indexed; to animate growth use geometry.setDrawRange(0, n) where n counts indices. total = geometry.index.count. I'll store.
+- For cables appearing from PSU outward: order points from source to destination so drawRange grows from source.
+- Noctua fan blades rotation axis: blades in X-Z? Fans on front wall face +z; build fan in local frame facing +z: frame in XY plane, blades rotate around z. For rear fan face -z? just rotate group PI. Rad fans similar. Rear fan: rotate y PI.
+- Shadows: enable on key meshes (castShadow true for parts, floor receive). Many small meshes: set castShadow on group traversal.
+
+Performance: fine.
+
+Now write the HTML. I'll aim for clean, organized code with comments. Let me write it out.
+
+```html
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8"><title>Cerebro — AI Server Assembly</title>
+<style>...</style>
+<script type="importmap">...</script>
+</head>
+<body>
+<div id="start">...</div>
+<div id="label"><div id="labelName"></div><div id="labelSpec"></div></div>
+<div id="titleCard">...</div>
+<div id="ui"><button id="mute">🔊</button><button id="replay">⟲ Replay</button></div>
+<div id="phase"></div>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+...
+</script>
+</body></html>
+```
+
+Materials helper:
+```
+const M = {
+ alu: new MeshStandardMaterial({color:0xb8bcc2, metalness:0.85, roughness:0.35}),
+ aluDark: ... 0x8a8f96,
+ steel: 0x666a70 metal .9 rough .45,
+ pcb: 0x0b1a12 rough .5 metal .15,
+ pcbGreen...
+ black: 0x14161a rough .6 metal .3,
+ plastic: 0x1c1e22 rough .7,
+ copper: 0xb87333,
+ gold: 0xc9a227 metal1 rough.3,
+ silver: 0xd7dade metal 1 rough .25,
+ noctuaFrame: 0x6b5a44? brown 0x5d4f3a rough .8,
+ noctuaBlade: 0xcbb794 rough .7,
+ ram: 0x101014,
+...
+}
+```
+
+Text texture helper:
+```
+function makeLabelTex(text, {size=64, color='#cfd6dd', bg=null, w=512,h=128, font='700 64px "Segoe UI",Arial'}={}){
+ const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');
+ if(bg){g.fillStyle=bg;g.fillRect(0,0,w,h);}
+ g.fillStyle=color;g.font=font;g.textAlign='center';g.textBaseline='middle';g.fillText(text,w/2,h/2);
+ const t=new THREE.CanvasTexture(c); t.anisotropy=4; return t;
+}
+function decal(text,w,h,opts){ plane with MeshBasicMaterial({map:makeLabelTex(text,opts),transparent:true}) }
+```
+
+Fan builder:
+```
+function buildFan(size, {frame=M.noctuaFrame, blade=M.noctuaBlade}={}){
+ const g=new THREE.Group();
+ // frame: border strips
+ const t=size*0.09; // frame thickness (border width)
+ const depth=size*0.22;
+ // four strips
+ addBox(g,size,size? ...)
+```
+Frame: outer square size×size, border width t, depth d: 4 boxes. Corner screws: 4 tiny cylinders. Hub: cylinder r=size*0.18 h=depth*0.9 rotated x 90 (axis z). Blades group: 9 blades: each blade box (size*0.32 len radial, thin) — blade as box (len=size*0.33, thick=0.02*size?, width=size*0.18) positioned at radius size*0.3, rotated around z by i*2π/9, plus tilt rotation.x? Blade pitch: rotate blade around its radial axis. Simplify: blade = box(len R, 0.02, w) placed with rotation.z = angle, then rotate about local... To fake pitch: give blade geometry a slight rotation around its long axis: create blade mesh, set mesh.rotation.z=angle, and mesh.rotateX? Order tricky. Use blade as child of pivot: pivot.rotation.z=angle; blade.position.x=r; blade.rotation.y? Blade long axis along x after pivot rotation; pitch = rotate blade around x axis: blade.rotation.x = 0.5. Blade box dims: (R, 0.015, W)? With rotation.x pitch, blade twists around its length (x) — yes blade.rotation.x=0.6 gives pitch. Blade box: width x = R (radial), y thin? Let me define blade geometry BoxGeometry(R, 0.02, W) then rotation.x pitch twists around x-axis (length) ✓. Position (r,0,0) in pivot. Hub cylinder axis z: CylinderGeometry rotated rotation.x=PI/2. Blades rotate: bladesGroup.rotation.z += s. Fan faces +z. Good. Add rear struts: 4 thin boxes across? skip.
+
+Chassis build (local coords, center at origin, half extents hx=2.4, hy=1.2, hz=3.1):
+
+```
+function buildChassis(){
+ const g=new THREE.Group();
+ const t=0.07;
+ add(g, box(4.8,t,6.2,M.alu), 0,-1.2+t/2? ...
+```
+I'll write helper `add(parent, mesh, x,y,z)`.
+
+Floor y=-1.2..-1.13: center -1.165.
+Walls: x=±(2.4-t/2)=±2.365, size (t, 2.4-2t?, 6.2): y center 0, height 2.4-0.14? just height 2.26 center 0.035? keep simple: (t,2.4,6.2) center y0 → walls overlap floor slightly fine.
+Rear wall: (4.8,2.4,t) at z=-3.1+t/2=-3.065.
+Front wall with recesses: front wall (4.8,2.4,t) at z=3.065; add 6 dark cylinders (r 0.52, h 0.02) at z=3.03 (slightly proud, dark) positions x -1.6,0,1.6; y ±0.58. Also mesh look: add ring torus? keep.
+Ears: (0.3,2.4,0.06) at x=±2.55? width from 2.4: ear from 2.4 to 2.7: center 2.55, z=3.1. holes: 4 cylinders r0.045 dark at z 3.13.
+Feet: cylinders r0.12 h0.08 at (±2.1,-1.24,±2.7).
+Lid: group: plate (4.8,0.06,6.2) at y=1.2+0.03? interior top 1.13; lid center y=1.17. Plus 2 dark handle strips. Lid as separate object referenced (chassisLid).
+LED strip: box (1.2,0.05,0.02) at (−1.6,−1.0,3.11)? front bottom: emissive material stored. Power button: cylinder r0.07 at (2.0,-0.95,3.105) axis z.
+Vents on side walls: add rows of thin dark boxes on outer sides? Add subtle: 6 long thin boxes each side near top? skip for time... Actually cheap polish: use canvas texture? skip.
+Rear vents: grid of small dark boxes on rear wall exterior? skip.
+
+Standoffs (chassis group): 8 cylinders r0.05 h0.37 at world→local: board mount points world: corners/inset of board: x in {-2.15,-0.875,0.4}? board x -2.3..0.55: standoff xs: -2.15,-1.0,0.4; zs: -2.8,-1.6,-0.4 → choose 8: (-2.15,-2.8),(-2.15,-1.6),(-2.15,-0.4),(-0.875,-2.85)?,(0.4,-2.8),(0.4,-1.6),(0.4,-0.4),(-0.875,-0.4). Local = world-(0,1.2,0): y=-1.2+0.08+0.185=-0.935.
+
+Board group children (origin=PCB center):
+- PCB (2.85,0.06,2.72).
+- silk decal: plane (1.6,0.4) at (−0.4,0.035,1.15) rotated -90 x, text "PRO WS WRX90E-SAGE SE" white on transparent.
+- socket at local (-0.475,0.03+?,-0.31): base (0.72,0.07,0.72) at y=0.065; frame box (0.64,0.05,0.64) silver at y=0.11; inner dark plate (0.55,0.02,0.55) y 0.13? CPU lands on top ~y 0.14+? CPU group final world y: board top world 0.51; socket top local y≈0.13 → world 0.51+0.13=0.64? Wait PCB center world y 0.48, top 0.51. Socket base center local y 0.065 → world 0.545. CPU substrate bottom should sit ~0.58. CPU group origin = IHS center: substrate 0.03 thick + IHS 0.07: total 0.10; origin at center → finalPos y = 0.58+0.05=0.63? fine: cpu final (-1.35, 0.64, -1.9).
+- DIMM slots: 8 boxes (0.13,0.1,1.35) at local x -1.075 & 0.125? wait earlier: banks world x -1.95 & -0.75 → local -1.075, 0.125. Hmm socket local x -0.475 spans -0.835..-0.115; bank at 0.125 slot edge 0.06..0.19 → gap from socket edge -0.115: ok 0.175 gap. z: 0.17,-0.09,-0.35,-0.61 (world -1.42,-1.7,-1.96,-2.2).
+- PCIe slots: 7 at local x 0.875, z: world -0.5..-2.0 pitch .25 → local z: 1.09,0.84,...,-0.41. box (1.2,0.1,0.14) dark w/ silver clip tiny box.
+- VRM heatsink: rear edge: (1.8,0.24,0.28) at local (0.2,0.15,-1.18)? rear edge local z=-1.36+0.14=-1.22 center; with fins: add 8 thin boxes on top. Plus left of socket: (0.3,0.24,1.0) at (-1.0,0.15,-0.3). 
+- Chipset: (0.55,0.2,0.55) at (0.5,0.13,0.85) rotated? fine.
+- IO shroud: (2.2,0.5,0.1) silver at (0,0.28,-1.3).
+- M.2 shields: 3 thin plates at rear? SSDs final at world z -2.7 → local z -1.11?? board local z = world z +1.59: -2.7+1.59=-1.11 — that's near rear IO. x world -1.8,-0.9,0 → local -0.925,0,0.875? conflicts VRM heatsink at z -1.22 x 0.2±0.9... move SSDs: world z=-2.72 local -1.13, and heatsink center z -1.18 depth .28 → overlap. Move VRM to z=-1.28 thinner 0.16: center -1.26, spans -1.34..-1.18; SSD plates at local z -1.13 (0.24 wide → -1.25..-1.01) overlap slight. Move SSD world z to -2.55 → local -0.96: spans -1.08..-0.84 ✓ clear. Also DIMM bank z range local -0.61±0.675 → -1.285..0.065; x banks -1.075/0.125; SSDs x local -0.925,0,0.875 z -0.96: DIMM at (-1.075,-0.61) spans z -1.285..0.065 x -1.14..-1.01 → SSD x -0.925 spans -1.325..-0.525?? SSD board length 0.8 along x: -0.925±0.4 = -1.325..-0.525 overlaps DIMM x -1.14..-1.01 at z -0.96 (within DIMM z range) → collision! Move SSDs: put them along front edge? local z 1.15: x -0.9,0,0.9? PCIe slots at local x 0.875 z up to 1.09: slot (0.875,1.09) spans x 0.275..1.475, z 1.02..1.16; SSD at (0.9,1.15) spans z 1.03..1.27 → overlap. Ugh.
+
+Simplify: SSDs stacked vertically near rear-left clear zone: world (-1.9, 0.54+, -2.5)?? IO shroud at rear local z -1.3 (world -2.9) x span -1.1..1.1. Rear-left corner local (-1.2, -1.1)? VRM left block at (-1.0,-0.3)... 
+
+New plan: place the 3 SSDs in a row along the board's rear edge on TOP of M.2 shields positioned at local z=-1.05, x = -1.9? hmm left of socket: socket local x -0.475; left region x -1.4..-0.9 has DIMM bank at -1.075! 
+
+OK put SSDs to the RIGHT of socket between socket and PCIe slots? x local 0.35..? PCIe slots start x 0.275. Tight.
+
+Alternative: mount SSDs vertically on the IO shroud? Or place SSD group NOT on board but as separate "storage blight"... Simplest: rotate SSDs 90° (along z) at local x = 0.6? PCIe slot zone x 0.275..1.475 z -0.48..1.16 — SSDs at x 0.6, z -0.9..-1.2? slot z min -0.48-0.07=-0.55; VRM heatsink z -1.26 x span -0.7..1.1 → overlap at (0.6,-1.1)? SSD at (0.6,-1.05) along z length 0.8: z -1.45..-0.65 overlaps heatsink z -1.34..-1.18 at x 0.6 within heatsink x span → collision.
+
+Shrink VRM heatsink: put only at rear x span -0.9..0.3? Move VRM to local (-0.2,0.15,-1.24) size (1.4,0.24,0.16): x -0.9..0.5. Then SSDs at local x 0.85,0.95? no—three drives need spacing 0.3: x 0.5,0.85,1.2 at z=-1.0 oriented along z (length 0.8): z -1.4..-0.6; check PCIe slots z max -0.41+0.07=-0.34... slot at z -0.41 spans -0.48..-0.34 → SSD z up to -0.6 ✓ clear (gap .26). Heatsink x up to 0.5 vs SSD x 0.5±0.12 → touch at 0.5; move SSDs x 0.62,0.95,1.28: slot zone x ≥0.275 at z ≥ -0.48 — SSD z ≤ -0.6 ✓. VRM x≤0.5 ✓ (SSD min x 0.5). DIMM east bank x 0.125 ✓. 
+
+So SSD group final world: local offsets (0.62,0.95,1.28 → world x = local-0.875: -0.255,0.075,0.405), world z = local -1.0+? SSD group origin: choose world (0.075, 0.55, -2.59)? local z center -1.0 → world -2.59. Drives local x -0.255.. relative to origin? SSD group children local x = (0.62-0.875, ...) = (-0.255,0.075,0.405) relative to group origin which sits at world (0.075,0.55,-2.59): child local x = -0.33,0,0.33, z 0, y 0. Drive: board (0.22,0.02,0.8) along z, heatsink (0.24,0.07,0.7) on top, tiny decal? skip decals here.
+
+Wait orientation: M.2 along z: length 0.8 along z ✓.
+
+RAM group final world (-0.875,0.51,-1.59) = board top center; sticks local as slots: (±banks, 0.75?, z). Stick: thickness x 0.09, height 1.3 → center y 0.65 (on slot top 0.1? slot center y 0.05 top 0.1; stick bottom at 0.05 → center 0.7). Stick children at local (x -1.075|0.125, y 0.7, z 0.17..-0.61). Stick body (0.09,1.25,0.3) center? plus silver top clip (0.1,0.06,0.32) at y+0.63, plus label decal? tiny plane skip. Add notch colors: alternating? keep uniform black with silver top + small white decal text? skip text, add thin colored stripe (ECC RDIMM: SK has green? Kingston... brand unknown; use dark stick + silver).
+
+AIO group: origin world (0,1.2,2.55):
+- rad: (3.6,1.2,0.24) at local (0,0,0); fins texture: side tanks? add two end tanks (0.08,1.2,0.26)? plus fin block: use box with dark material + thin fin strips on front face? skip fins; add hose fittings: 2 cylinders at left end top? tubes attach pump side though.
+- rad fans: 3 fans size 1.05 at local x -1.17,0,1.17, z=-0.24 (interior side), facing -z? build fan facing +z then rotate y PI to face -z... whatever orientation, blades spin around z axis anyway. Place at z=-0.23.
+- pump: local (-1.35, -0.54, -4.45): cylinder r0.42 h0.24 axis y, top ring emissive torus, plus 4 small screws. Pump sits on CPU: CPU top world 0.64+0.05=0.69; pump bottom should be 0.69 → pump center world 0.69+0.12=0.81 → local y = 0.81-1.2 = -0.39. Set pump local (-1.35,-0.39,-4.45). Hmm wait world pump pos = local + origin: (-1.35, 1.2-0.39=0.81, 2.55-4.45=-1.9) ✓.
+- tubes: from pump top (world (-1.35±0.15, 0.93, -1.8)) curve up over DIMMs (DIMM tops world y 0.51+? stick top local 0.7+0.625=1.325 → world 1.835!) tubes must go above 1.9 near x -1.35.. then forward at y~1.95? then down to rad top-left local? rad top world y 1.8. Tube path world: P0(-1.5,0.9,-1.85) → (-1.7,1.6,-1.6) → (-2.0,1.9,-0.5) → (-2.05,1.9,1.2) → (-1.7,1.6,2.2) → (-1.5,1.35,2.45) rad left-top area local: rad local target (x -1.5? rad spans ±1.8; connect at top edge local (-1.5,0.55,-0.1)→world (-1.5,1.75,2.45). Two tubes offset ±0.1 in x at pump, converging. Build CatmullRom through points, TubeGeometry(curve, 40, 0.045). Convert to local by subtracting origin (0,1.2,2.55).
+
+Tube world points t1: (-1.5,0.85,-1.8) (-1.8,1.5,-1.5) (-2.05,1.85,-0.3) (-2.05,1.9,1.4) (-1.75,1.7,2.35) (-1.55,1.62,2.42)? end near rad top-left: local target (-1.55,0.45,-0.12). ok.
+t2 offset: pump side (-1.2,0.85,-1.8) similar shifted x +0.05, end (-1.35,0.45,-0.12).
+
+GPU card builder (origin center, lies flat, facing up):
+- shroud: box (1.15,0.16,2.6) at y=0.06 (upper part), dark metal (0x17181c, metal .6 rough .5).
+- base PCB: box (1.1,0.04,2.55) at y=-0.05 dark green/black.
+- blower fan: at front end z=+0.9: ring: cylinder r0.42 h0.1 dark at y 0.1; blades group (9 blades r 0.34) rotating around y; hub cylinder silver r0.12.
+- exhaust vents: side: 8 thin dark boxes along right side? subtle: skip or 3 long grooves (thin boxes darker) on top: (0.06,0.005,1.6)×3 at x -0.3..? add 2 strips.
+- gold fingers: box (0.7,0.02,0.12) gold at rear underside (z=-1.2, y=-0.08).
+- power connector: small box (0.25,0.1,0.15) at rear top.
+- label decal: plane (0.9,0.22) on top with text "RTX PRO 6000" at (0,0.145? above shroud top y=0.14+0.001, z=-0.3) rotated -90x. Text white.
+- accent: thin emissive line? skip.
+
+Fan spin: GPU blower blades too — include in fanSpin list with axis y.
+
+Fans (Noctua) list with sub-groups for staggered flight: front 6 in fansGroup children positions world; rear 1; hubs 2 in hubsGroup.
+
+PSU build (origin center, 1.4,0.86,1.4): box black metal; top fan grill: ring torus r0.5 tube0.03 at y 0.44 + 3 tori r 0.15/0.3/0.45? plus cross bars; simpler: cylinder dark r0.55 h0.02 at top + 4 thin bars. Label decal on front face (z+): "SEASONIC PRIME PX-2200" small. Switch: tiny box + red? AC inlet box. LED: small emissive dot (green) stored.
+
+Hubs: box (0.55,0.14,0.35) dark; 6 tiny port boxes silver on top; 1 LED dot emissive (amber) stored.
+
+Cables: as planned, 6 tubes + maybe 4 more thin riser cables (board→GPU) for realism: from slot world (0, 0.56, z_slot) up to GPU rear bottom (1.0?, y, -0.9): slots z -0.5..-2.0; GPUs z centers 0.35 with rear end z=-0.95. Cables from (0.2,0.58,zslot) to (0.9,ygpu,-0.85). These 4 add mess; include 4 slim ones (radius 0.02, gray). Total 10 tubes ok.
+
+Cable material: black rough 0.5. One pair red/dark? make EPS cable dark red? keep black, one cyan? no. Black.
+
+LED list: mats: frontStrip (cyan), pumpRing (cyan), psuLed (green), hubLeds(amber ×2), gpuLed? add small led on GPU corner (cyan) ×4.
+
+Now sound design functions:
+
+```
+function ac(){return AC;}
+function env(g, t0, a, d, peak){...}
+function blip({f=800,t=0.08,type='sine',g=0.15,slide=0})
+function noise({t=0.1,f=1000,q=1,type='bandpass',g=0.2,slide})
+click(): noise hp 4000 0.02 g.25 + blip f 2000 sq .03 + blip 180 sine .07 g .25
+screws(): for i<5: noise bp 2500+i? short .03 spaced .07 + buzz: sawtooth 90Hz .4 g .04? keep simple: zip: repeated ticks + low whir.
+thunk(): blip 90 sine .18 g .4 + noise lp 300 .08 g .3
+powerOn(): relay click; hum start (osc 48Hz + 96 g .12 ramp); fan spin (noise bp 500 g ramp .12 over 2s + saw 70→160 g .03); chime: two sines 880/1320 .6s g .06 staggered.
+music: pad start at beginning: two triangles 110 & 164.8 (A2,E3) + sine 220, gains .012 each, lowpass 400, slow LFO on gain; plus soft pulse? skip pulse.
+```
+
+Fan visual spin speed eases in.
+
+Alright — also "phase" indicator text top-left: e.g., "ASSEMBLY — MAINBOARD". Optional; add small element showing current part name during assembly (nice). I'll show label only.
+
+Let me now also plan `resetScene`: 
+- parts: for each part group: position.set(spawn), scale 1? For assembly flights I tween from offset each time; initial state: all part groups visible=false except none; lid closed at local pos; cables drawRange 0; fanSpeed=0; led intensities 0; autoCam intro.
+- During phase A, part.visible=true at spawn offscreen (e.g., final+ (6,4,6)? or stage entry from right: start (10,3,7)), tween to stage. Then park: tween scale 0 + position up (pos + (0,6,-2)) then visible=false.
+- Phase B: visible=true at (final + offset(4,3,4)?), tween scale 0.01→1 & pos→final.
+
+Wait during phase B part flies from offscreen to final — where's "offscreen"? Use start = final + (3,2.5,4) roughly toward camera. Fine.
+
+Chassis special: phase B step includes lid open after landing.
+
+GPU stagger: 4 sub? GPUs separate top-level groups, easy: fly sequentially with 0.5 overlap.
+
+RAM/SSD/fan staggering: children positions.
+
+Time to write. I'll be careful with lengths. Also ensure no external images/fonts. Use system fonts.
+
+One more: title card finale shows exact string: "Cerebro — 4× RTX PRO 6000 · 384 GB VRAM · 256 GB RAM".
+
+Also add small "boot" progress? skip.
+
+Let me write the final file now, mentally compiling as I go.
+
+Structure of module script:
+
+1. imports, renderer/scene/camera/controls/lights/env/ground.
+2. helpers (add, box, cyl, materials, decal, fan builder).
+3. build all part groups, register in `parts` object with metadata {group, final:Vector3, label info, cam:[pos,tgt], stage}.
+4. label overlay logic.
+5. audio.
+6. tween engine + animate loop.
+7. director (async).
+8. UI handlers (start, mute, replay), resize.
+
+Camera auto system: autoCamPos, autoCamTgt vectors; `moveCam(pos,tgt,dur)` tween lerping vectors.
+
+Tween engine:
+```
+const tweens=[];
+function tw(dur,onU,{ease=easeIO,onC}={}){return new Promise(res=>tweens.push({t:0,dur,onU,ease,onC,res}));}
+```
+loop: for each tween: t+=dt; p=min(1,t/dur); onU(ease(p)); if p>=1 {remove; onC&&onC(); res();}
+
+fly tween helper:
+```
+function fly(obj,toPos,{dur=1,delay=0,arc=0,toQuat=null}={}) — handle delay via tween with initial hold? simpler: include delay by starting tween after setTimeout? setTimeout fine but guard... use simple: if delay, await wait(delay) outside. I'll implement `async function flyTo(obj, target, {dur, arc, scaleTo}={})` capturing from = obj.position.clone().
+```
+
+For children stagger flights (RAM sticks), from = child.position.clone() + offset; to = base. Implement generic:
+```
+async function flyChild(child, offset, dur, arc=0.5){ const to=child.position.clone(); const from=to.clone().add(offset); child.position.copy(from); await tw(dur,p=>{ child.position.lerpVectors(from,to,p); child.position.y += Math.sin(p*Math.PI)*arc; }); }
+```
+
+Scale-in:
+```
+async function arrive(group, finalPos, startOff, dur){ group.visible=true; const from=finalPos.clone().add(startOff); group.position.copy(from); group.scale.setScalar(0.01); await tw(dur,p=>{ group.position.lerpVectors(from,finalPos,p); group.position.y+=Math.sin(p*PI)*0.4; group.scale.setScalar(0.01+0.99*p); }); }
+```
+
+Label show: 
+```
+function showLabel(info, anchor){ labelName.textContent=info.name; labelSpec.textContent=info.spec; labelAnchor.copy(anchor); labelEl.style.opacity=1; }
+function hideLabel(){ labelEl.style.opacity=0; }
+```
+Each frame: project anchor → set left/top.
+
+Director pseudo:
+
+```
+async function director(my){
+ const g=()=>{ if(currentRun!==my) throw ABORT; };
+ const aw=async s=>{ await sleep(s); g(); };
+ // intro
+ showTitleOverlayText? small top title "CEREBRO — build sequence"? skip.
+ moveCam(INTRO_POS, INTRO_TGT, 2.5);
+ await aw(1.5);
+ // Phase A
+ for(const info of PHASE_A_ORDER){ const P=parts[info.key];
+   P.group.visible=true;
+   const stage=V(0,2.4,5.6); const from=stage.clone().add(V(7,1.5,2));
+   P.group.position.copy(from);
+   moveCam(stage.clone().add(V(0.6,0.4,4.6)), stage, 1.2);
+   await tw(1.0,p=>{P.group.position.lerpVectors(from,stage,p);});
+   showLabel(info,stage.clone().add(V(0,1.1,0)));
+   // slow spin while shown: handled in animate via parts spin flag? simpler: tw spin here
+   const ry=P.group.rotation.y;
+   await tw(1.9,p=>{P.group.rotation.y=ry+p*0.9;});
+   // park
+   await tw(0.5,p=>{P.group.scale.setScalar(1-p); P.group.position.y=stage.y+p*5;}, ...);
+   P.group.visible=false; hideLabel(); g();
+ }
+ // Phase B
+ ...
+}
+```
+
+Spin during phase A for chassis (big) fine.
+
+Phase B steps as planned with sounds. Let me write concrete step code:
+
+```
+async function stepBoard(my)...
+```
+I'll inline in director with helper `install(info, {dur=1.1, off=V(3,2.5,4), sound='click'})`:
+
+```
+async function install(info, off, dur=1.1){
+ const P=parts[info.key]; P.group.visible=true; P.group.scale.setScalar(1);
+ const to=P.final.clone(); const from=to.clone().add(off);
+ P.group.position.copy(from);
+ await tw(dur,p=>{P.group.position.lerpVectors(from,to,p); P.group.position.y+=Math.sin(p*PI)*0.3;});
+ P.group.position.copy(to);
+}
+```
+
+Chassis step:
+```
+await moveCamS(...); await install(chassis, V(5,3,6),1.6); thunk();
+// open lid
+screws(); await tw(1.2,p=>{lid.position.y=1.17+0.9*p; lid.position.x=1.2*p; lid.rotation.z=-0.25*p;});
+```
+Lid park position: (1.2? that intersects wall x 2.36? lid half width 2.4 moving x +1.2 → spans -1.2..3.6 passing through wall... move lid up first then sideways: y +1.0, then x +2.6 & z -1? Park behind: (0, 2.6, -4.5)? do: tween1 (0.7s): y→2.3; tween2 (0.9s): pos→(0,2.8,-4.8) rot x slight. Fine.
+
+Board step: install(board, V(3,3,4)); screws(); click();
+
+CPU: install(cpu, V(1.5,2,2),0.9); small descend: extra? ok click+tick.
+
+RAM: install(ramGroup, V(3,2.5,3)) then 8 children stagger: each stick from offset (1.5,1.5,1)→base 0.35s stagger 0.12, click each (quiet). Actually group install then children pop individually looks like re-seating; acceptable: I'll skip group install; instead make RAM group invisible and fly sticks from offsets directly: sticks are children of ramGroup (group at final). So: ramGroup.visible=true (at final), sticks start at base+offset? Set each stick position = base+off initially, then stagger fly to base. 
+
+SSD similar (3 drives).
+
+AIO: install(aio, V(-2,2.5,5),1.5); screws; click.
+
+Fans: fansGroup.visible=true at final; 7 sub fan groups + hubs fly staggered: front fans offset (0,0,2.5) (from front), rear from (0,0,-2.5); stagger 0.25; click each (soft). Hubs: install-like small flights with clicks.
+
+PSU: install(psu, V(3,2,3),1.2); thunk+click.
+
+GPUs: for each: install(gpu[i], V(2.5,2,3.5), 0.9) stagger sequential, click+screws.
+
+Cables: cablesGroup visible; animate each tube drawRange staggered 0.3 with plug sound at start? "connect" sound at end.
+
+Finale:
+```
+moveCam(FINALE pos...); lid closes (reverse tweens); thunk;
+power button flash? press: button moves in slightly.
+powerOnSound(); leds ramp: tw(2,p=>leds.forEach(m=>m.emissiveIntensity=2.2*p)); fanSpeedTarget=1 (ease in loop);
+pump ring pulse subtle.
+title card fade in (CSS).
+auto orbit: set orbit mode flag: orbit=true; in loop if(orbit && auto) rotate autoCam around center slowly.
+```
+
+Orbit: implement in animate: if(finished && auto){ ang += dt*0.12; autoCam.pos.set(cx + r*cos, h, cz + r*sin); autoCam.tgt=(0,1.2,0);} starting angle from current camera azimuth for continuity: compute from camera position.
+
+Replay button: visible always? Show after finish; also allow anytime (resets). I'll show it dimmed until finish but clickable? Simpler: always visible; clicking restarts.
+
+Mute button toggles master gain.
+
+Start overlay: div with title "CEREBRO", subtitle, button "▶ CLICK TO START". On click: init audio, resume ctx, hide overlay, startRun().
+
+Edge: AudioContext creation in click handler ✓.
+
+Also handle WebGL context: renderer.setPixelRatio(min(devicePixelRatio,2)).
+
+Shadow: dirLight.castShadow, shadow camera bounds ~8. Ground receives. Parts castShadow: traverse set cast/receive true (skip decal planes: set cast false; fine to leave true? planes casting ok).
+
+Now write final code. Also remember importmap must come before module script. Use three@0.160.0.
+
+Ground: circle geometry r=30, MeshStandardMaterial color 0x0a0c10 rough .9; plus GridHelper subtle? GridHelper colors 0x1a2430; position y=0; plus fog scene.fog = new THREE.Fog(0x05070a, 18, 42); background same color. Add big soft "table" disc under server r=6 slightly lighter.
+
+Env: 
+```
+const pmrem=new THREE.PMREMGenerator(renderer);
+scene.environment=pmrem.fromScene(new RoomEnvironment(),0.04).texture;
+```
+RoomEnvironment in 0.160: constructor takes no renderer arg (older took renderer?). In r160, `new RoomEnvironment()` — fromScene handles. Actually RoomEnvironment(renderer) param existed? It's just a Scene subclass; safe to call with no args.
+
+Lights: dir key (5,8,4) intensity 2.2? With environment, keep moderate: env gives ambient. Add rim spot? Add two point lights: cyan (-6,3,-4, 0x66aaff, 20) and warm (6,2,5,0xffaa66,15)? distance-limited. Plus small front fill.
+
+Tone mapping exposure 1.05.
+
+Let me count fans: front 6 + rear 1 = 7 subgroups; store in spinners with speeds (front 1.0, rear 1.2, rad fans part of AIO: also spinners? Rad fans spin too — yes add to spinners when power on; they're in AIO group; store their blade groups with refs; but blades inside fan builder — builder returns group with userData.blades). buildFan returns group; set group.userData.blades = bladesGroup. Spinners: array of blade groups; each frame rotate.
+
+For GPU blower: similar blades axis y; unify: spinner {obj, axis:'z'|'y', speed, dir}.
+
+Blades rotation: for front fans axis z; rad fans face -z? blades axis z still (rotation.z works regardless of facing sign, dir flip). GPU: axis y.
+
+Fan spin also subtle at idle? off until power.
+
+Now sizes for Noctua front fans: frame 1.0 (x,y), depth 0.22; positions z: front wall inner face z=3.03; fans center z=3.03-0.11=2.92. x -1.6,0,1.6; y ±0.58 (world y 1.2±0.58). Rear fan: size 1.4 at (1.35, world y 1.55? rear wall inner z=-3.03; center z=-2.92; rotate group y PI. x=1.35,y=1.5.
+
+Wait rear fan vs GPU/PSU: PSU z ≤ -1.5? PSU z span -2.9..-1.5, x 0.75..2.15, y up to 0.94. Rear fan at (1.35,1.5,-2.92) size 1.4 spans y 0.8..2.2 → overlaps PSU top y 0.94 region z -2.92±0.11 vs PSU z to -2.9: slight overlap at z -2.92..-2.9, y 0.8..0.94, x within PSU. Move rear fan up: y=1.6 spans 0.9..2.3 — still tiny overlap at 0.9..0.94. Move PSU: z center -2.15 (span -2.85..-1.45) ✓ fan z -2.92 spans -3.03..-2.81: overlap z -2.85..-2.81 with PSU y<0.94 & fan y>0.9: no y overlap ✓ (fan bottom 0.9 > PSU top 0.94? 0.9 < 0.94 → overlap 0.9..0.94!). Set fan y=1.65: bottom 0.95 ✓. ok rear fan (1.35,1.65,-2.92). Top 2.35 < interior 2.33? interior top 2.33 → fan top 2.35 pokes into lid slightly. size 1.4 → half 0.7: y 1.65+0.7=2.35. Lower to 1.6: bottom 0.9 vs PSU top 0.94 overlap 0.04 at z overlap none? z: fan spans -3.03..-2.81; PSU -2.85..-1.45 → z overlap -2.85..-2.81 (0.04). Tiny corner intersection; acceptable? Move PSU z center to -2.1 (span -2.8..-1.4): fan z up to -2.81 < -2.8 ✓ no overlap. PSU final (1.45,0.51,-2.1). Hubs on PSU top: (1.15,0.99? PSU top y=0.51+0.43=0.94; hub center y=0.94+0.07=1.01) at (1.1,1.01,-2.45) & (1.8,1.01,-2.45). Hub vs rear fan z -2.81? hub z -2.45±0.175 → -2.625..-2.275 ✓ clear.
+
+GPU cables from PSU front face z -1.4 to GPU rear z -0.95 ✓ short.
+
+Rear IO: GPUs flat so rear panel mostly empty; fine.
+
+Camera shots recheck: board install view from (1.5,5,3.5) looking at (-0.9,0.5,-1.6): fine (inside-ish but outside walls? camera above case looking down—walls might block? camera y5 above lid 2.3 ✓ but lid open by then ✓).
+
+During phase A stage (0,2.4,5.6): camera (0.6,2.8,10.2) target stage. Case behind visible small. ok.
+
+Now audio code details:
+
+```
+let AC=null, master, musicG, muted=false;
+function initAudio(){
+ AC=new (window.AudioContext||window.webkitAudioContext)();
+ master=AC.createGain(); master.gain.value=0.8; master.connect(AC.destination);
+ musicG=AC.createGain(); musicG.gain.value=0.16; musicG.connect(master);
+ startMusic();
+}
+function tone(f,{type='sine',t=0.2,g=0.2,a=0.005,delay=0,slideTo=null}={}){
+ const o=AC.createOscillator(),gn=AC.createGain();o.type=type;o.frequency.value=f;
+ if(slideTo)o.frequency.exponentialRampToValueAtTime(slideTo,AC.currentTime+delay+t);
+ const t0=AC.currentTime+delay;
+ gn.gain.setValueAtTime(0,t0);gn.gain.linearRampToValueAtTime(g,t0+a);gn.gain.exponentialRampToValueAtTime(0.0001,t0+t);
+ o.connect(gn);gn.connect(master);o.start(t0);o.stop(t0+t+0.05);
+}
+function noiseBuf(len=1){ buffer white noise } cached.
+function noise({t=0.1,g=0.2,f=1000,q=1,type='bandpass',delay=0,slideTo}){ source+filter+gain envelope }
+```
+Sounds:
+```
+const sClick=()=>{noise({t:0.03,g:0.25,f:5000,type:'highpass'});tone(160,{t:0.09,g:0.3});tone(2400,{type:'square',t:0.03,g:0.04});};
+const sThunk=()=>{tone(85,{t:0.25,g:0.4,slideTo:55});noise({t:0.12,g:0.25,f:250,type:'lowpass'});};
+const sScrew=(n=4)=>{for(let i=0;i<n;i++){noise({t:0.04,g:0.12,f:2200,delay:i*0.09});tone(300,{type:'sawtooth',t:0.05,g:0.02,delay:i*0.09});}};
+const sZip=()=>{for(let i=0;i<6;i++)noise({t:0.03,g:0.08,f:3000+i*300,delay:i*0.05});};
+const sSlide=()=>{noise({t:0.5,g:0.12,f:600,type:'lowpass',slideTo:200});};
+let fanStarted=false;
+const sPower=()=>{
+ noise({t:0.05,g:0.3,f:3000,type:'highpass'}); // relay
+ tone(50,{t:3,g:0.18,a:0.4}); tone(100,{t:3,g:0.08,a:0.5});
+ // fan spinup
+ const src=AC.createBufferSource();src.buffer=NB;src.loop=true;
+ const f=AC.createBiquadFilter();f.type='bandpass';f.frequency.setValueAtTime(200,AC.currentTime);f.frequency.exponentialRampToValueAtTime(900,AC.currentTime+2.5);f.Q.value=1.2;
+ const g=AC.createGain();g.gain.setValueAtTime(0,AC.currentTime);g.gain.linearRampToValueAtTime(0.12,AC.currentTime+2.5);
+ src.connect(f).connect(g).connect(master);src.start();
+ const o=AC.createOscillator();o.type='sawtooth';o.frequency.setValueAtTime(60,AC.currentTime);o.frequency.exponentialRampToValueAtTime(170,AC.currentTime+2.5);
+ const og=AC.createGain();og.gain.setValueAtTime(0,AC.currentTime);og.gain.linearRampToValueAtTime(0.025,AC.currentTime+2);og.gain.linearRampToValueAtTime(0.012,AC.currentTime+4);
+ o.connect(og).connect(master);o.start();
+ tone(660,{t:0.5,g:0.05,delay:0.3});tone(990,{t:0.7,g:0.04,delay:0.5});
+};
+```
+Music: pad:
+```
+function startMusic(){
+ const chords=[[110,164.81,220,329.63],[98,146.83,196,293.66],[87.31,130.81,174.61,261.63],[110,164.81,220,329.63]];
+ let ci=0;
+ const oscs=chords[0].map((f,i)=>{const o=AC.createOscillator();o.type=i<2?'triangle':'sine';o.frequency.value=f;const g=AC.createGain();g.gain.value=0.0; o.connect(g).connect(musicG);o.start(); return {o,g};});
+ // slow swell
+ const lp=... skip
+ function setChord(idx,t){chords[idx].forEach((f,i)=>{oscs[i].o.frequency.linearRampToValueAtTime(f,AC.currentTime+t);});}
+ oscs.forEach(({g},i)=>g.gain.linearRampToValueAtTime(i<2?0.05:0.028,AC.currentTime+3));
+ musicTimer=setInterval(()=>{ci=(ci+1)%chords.length;setChord(ci,4);},9000);
+}
+```
+Gain through musicG 0.16 → subtle. Also connect a gentle LFO? skip.
+
+Mute: master.gain.value = muted?0:0.8.
+
+Replay: clear musicTimer? Keep music running across replays (fine). Reset fan visuals: fanSpeed=0; but audio fan loop keeps playing from first power... On replay, ideally stop fan noise. Store refs: fanNodes={src,g,osc,og} and on reset ramp to 0 / stop. I'll store and in resetScene: if(fanNodes){try stop} and null. Also hum tones were scheduled finite. Relay etc finite. So only fan loop needs stopping. Also cancel setInterval music? keep.
+
+Label anchor during assembly: set to part final + up offset.
+
+Phase indicator: add div showing e.g. "ASSEMBLY · 03 CPU" — small, top-left, updates. Nice touch; include.
+
+Alright, also the "presentation" camera should "suitably" move: alternate cam offsets: camX alternating -1.5/+1.5, y 2.6/3.2.
+
+Total code ~900 lines. Write it.
+
+One concern: `import {RoomEnvironment}` path 'three/addons/environments/RoomEnvironment.js' ✓ exists in 0.160.
+
+Let me write CSS: dark theme, monospace-ish; label styled with left border accent, backdrop blur; start overlay radial gradient; buttons.
+
+Also ensure OrbitControls target initial (0,1.2,0).
+
+Potential bug: when auto camera lerp fights controls damping: I'll set controls.enableDamping=true, dampingFactor 0.08; in auto branch lerp camera pos & target; call controls.update() always. The lerp competes with damping inertia; after user releases, damping decays quickly. Acceptable.
+
+Also `controls.addEventListener('start'...)` sets userActive=true & lastInteract; 'end' → lastInteract=now. Auto resumes when now-lastInteract>2.5 && !userActive.
+
+Finale orbit: set `orbitMode=true` at end; in loop when auto: if orbitMode: angle+=dt*0.1; autoCam.set(...). Compute initial angle from camera pos relative center: ang=Math.atan2(camera.position.z-0? , x). Use atan2(z,x)? Position formula: x=R cos a, z=R sin a. a0=atan2(cam.z, cam.x). R = hypot, clamp 8..10; y=3.4.
+
+Let me also handle part spin during phase A: I tween rotation.y — fine.
+
+Also phase A: maybe scale parts appropriately? Chassis huge at stage vs small CPU — ok, real sizes, camera frames stage with fixed distance; small parts look small. Could scale stage parts uniformly ×1.4 for presence: P.group.scale tween to 1.3 then back? Keep simple: no scaling; camera moves closer for small parts? complexity. I'll scale stage display: for parts with bounding size small, set displayScale per part info (cpu 2.2, ram 1.6, ssd 2, hubs 2.5, gpu 1.2, aio 0.9, fans 1, psu 1.1, board 1, chassis 0.85?) — chassis scaled 0.85 to fit stage view? Stage framing: choose camera distance so chassis (4.8 wide) fits: width 4.8 at fov 45, dist ~6.5. Small parts tiny but labels help. Compromise: apply per-part display scale during A (tween in/out). I'll add `ds` field. Implement: phase A: tween scale 0→ds, show, hold, tween scale→0. Rotation spin uses rotation.y.
+
+Scale tween: tw(p => g.scale.setScalar(ds*p)) in, and out reverse.
+
+OK writing now. Also `PHASE_A_ORDER` = parts list order 1..10 (chassis, board, cpu, ram, gpu, aio, psu, ssd, fans, hubs).
+
+Phase B order: chassis, board, cpu, ram, ssd, aio, fans(+hubs), psu, gpu, cables. Cables not in parts list (part of psu? separate group). Add cables group separately (not in phase A).
+
+Part keys: chassis, board, cpu, ram, gpu (4 groups), aio, psu, ssd, fans, hubs, cables.
+
+Now write everything. I'll produce the final answer directly, being careful.
+
+Details for buildFan(size, frameMat, bladeMat, depth):
+```
+function buildFan(s, frameMat, bladeMat, depth=s*0.22){
+ const g=new THREE.Group();
+ const bw=s*0.08; // border width
+ const d=depth;
+ addBox(g,s,bw,d,frameMat,0,(s-bw)/2,0);
+ addBox(g,s,bw,d,frameMat,0,-(s-bw)/2,0);
+ addBox(g,bw,s-2*bw,d,frameMat,(-(s-bw)/2),0,0);
+ addBox(g,bw,s-2*bw,d,frameMat,(s-bw)/2,0,0);
+ // corner holes (dark cylinders)
+ for(const [cx,cy] of [[1,1],[1,-1],[-1,1],[-1,-1]]){
+   const h=new THREE.Mesh(new THREE.CylinderGeometry(s*0.035,s*0.035,d+0.01,M.dark),M.hole);
+   h.rotation.x=Math.PI/2; h.position.set(cx*(s/2-bw/2),cy*(s/2-bw/2),0); g.add(h);
+ }
+ // hub
+ const hub=new THREE.Mesh(new THREE.CylinderGeometry(s*0.16,s*0.16,d*0.9,M.noctuaHub||bladeMat),bladeMat);
+ hub.rotation.x=Math.PI/2; g.add(hub);
+ // blades
+ const bg=new THREE.Group();
+ const n=9;
+ for(let i=0;i<n;i++){
+   const piv=new THREE.Group(); piv.rotation.z=i/n*Math.PI*2;
+   const bl=new THREE.Mesh(new THREE.BoxGeometry(s*0.30,0.012,s*0.16),bladeMat);
+   bl.position.x=s*0.16+s*0.15; bl.rotation.x=0.55; piv.add(bl); bg.add(piv);
+ }
+ g.add(bg); g.userData.blades=bg;
+ // rear struts
+ for(let i=0;i<4;i++){const st=new THREE.Mesh(new THREE.BoxGeometry(s-2*bw? ...
+```
+Wait blade dims: BoxGeometry(width x radial, y thickness, z width along axis). Blade radial length s*0.3? from r0.16 to r0.5 → length ~0.34 for s=1. position.x = (0.16+0.5)/2*s? For s: inner r=0.16s, outer 0.48s → len 0.32s, center 0.32s. bl.position.x=0.32*s? set len 0.33s pos 0.315s. rotation.x=0.6 pitch ✓ (rotate around x axis? blade long axis is x, so rotation.x twists it ✓ but rotation.x rotates around x-axis — yes that's the pitch).
+
+Blade z-size = width along fan axis 0.16s. ok.
+
+Struts: skip.
+
+Fan front/back orientation: blades visible both sides; fine.
+
+GPU blower: similar but axis y: I'll write small variant inline.
+
+Text decal function:
+```
+function makeTextPlane(text,w,h,{fg='#dfe6ee',bg=null,px=72,weight=700}={}){
+ const c=document.createElement('canvas');const ar=w/h;c.width=512;c.height=Math.round(512/ar);
+ ...
+ const tex=new THREE.CanvasTexture(c);
+ const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false}));
+ return m;
+}
+```
+Font size relative: px = c.height*0.5.
+
+Now chassis LED strip material: MeshStandardMaterial({color:0x0a0f14, emissive:0x33ccff, emissiveIntensity:0}).
+
+Pump ring: torus emissive cyan.
+
+Let me finalize positions object `P` (final Vector3):
+- chassis: (0,1.2,0)
+- board: (-0.875,0.48,-1.59)
+- cpu: (-1.35,0.64,-1.9)
+- ram: (-0.875,0.51,-1.59)
+- ssd: (0.075,0.56,-2.59)? SSD group children at local (-0.33,0,0),(0,0,0),(0.33,0,0); drive board y 0? set group y at board top 0.51 + slot? drives sit at y 0.53. Set final (0.075,0.54,-2.59). Wait world z: local -1.0 +1.59 = -2.59 ✓. Hmm check clearance with DIMM east bank local x 0.125 (world -0.75): SSDs world x -0.255,0.075,0.405 vs DIMM at -0.75 ✓ clear. PCIe slots world x -0.575..0.575? slot box length 1.2 centered world x 0: spans -0.6..0.6, z world -0.5..-2.0; SSD z -2.59±0.4 → -2.99..-2.19: overlap z -2.19..-2.0? slot z min -2.075 (z -2.0 + half .07); SSD z max -2.19 ✓ clear (gap .11). IO shroud at world z -2.9? local -1.3 → world -2.89, box depth 0.1 → z -2.94..-2.84; SSD z up to -2.19, board length to -2.95: overlap z -2.84..-2.19? SSD spans z -2.99..-2.19 — beyond board rear edge -2.95 slightly (-2.99<-2.95) and IO at -2.89..-2.84 x span world -1.1..1.1? IO box local (0,0.28,-1.3) size (2.2,0.5,0.1) → world x -1.975..0.225?? local x 0 ±1.1 → world -0.875±1.1 = -1.975..0.225, y 0.48+0.28=0.76±0.25 → 0.51..1.01. SSD at y 0.54, z -2.59: IO z -2.94..-2.84 no z overlap with SSD (-2.99..-2.19)?? -2.84 is within SSD z range! -2.84 ∈ [-2.99,-2.19] yes overlap, x IO -1.975..0.225 vs SSD x -0.255..0.405+heatsink widths → overlap x -0.255..0.225, y IO 0.51..1.01 vs SSD y ~0.51..0.6 → overlap. Collision! Move SSDs forward: world z -2.3? then z -2.7..-1.9: PCIe slot at z -2.075.. overlaps (-2.075..-1.9∩) hmm slot z centers -2.0 half 0.07 → -2.075; SSD z min -2.7, max -1.9: overlap -2.075..-1.9 region at x: slots x -0.6..0.6; SSD x up to 0.405+0.12=0.525 → overlap. 
+
+Move SSDs to left-rear clear spot: world x -1.7? IO x span -1.975..0.225 covers -1.7 too. Ugh IO spans most of rear. Shorten IO: size x 1.4: world x -1.575..-0.175. Still covers -0.9.. 
+
+Alternative: put SSDs between DIMM banks and PCIe slots? The area local x 0.125..? east DIMM bank local x 0.125; PCIe slot zone starts local x 0.275 (slot box local center 0.875 len 1.2 → 0.275..1.475). No gap.
+
+Put M.2 drives on TOP of chipset area? Or just accept overlap-free zone: left of socket: local x -1.4..-0.9 has west DIMM bank at -1.075 (spans -1.14..-1.01). Left of that: local x -1.425..-1.14: width 0.285 — fits one drive (width 0.22) at x -1.28, but need 3 drives... stack vertically! M.2 drives stacked with small riser? Or place drives along rear edge left corner: local (-1.3,-1.0) oriented along z: spans x -1.41..-1.19 ✓ clear of DIMM bank (-1.14) and socket (-0.835) and IO? IO world x -1.575..-0.175 → local x -0.7..0.7: at local x -1.3 IO absent ✓. VRM left block local (-1.0,±?) I planned left VRM block at local (-1.0,0.15,-0.3) size (0.3,0.24,1.0): x -1.15..-0.85, z -0.8..0.2. SSD at local x -1.28 z -1.0±0.4 → z -1.4..-0.6; overlap x? SSD x -1.39..-1.17 vs VRM x ≥-1.15 ✓ clear barely. West DIMM bank z spans: slots at z 0.17..-0.61 half-len 0.675 → z -1.285..0.845?? slot length 1.35 centered -0.22? I set slot centers z 0.17,-0.09,-0.35,-0.61; each spans ±0.675: z -1.285..0.845. DIMM x -1.14..-1.01; SSD x up to -1.17 ✓ clear (gap .03).
+
+So 3 drives stacked vertically at local x -1.28, z -1.0, y = 0.05, 0.16, 0.27? Mounted on brackets — plausible (vertical M.2 mounts exist). Or simpler: three drives in a row along z at x -1.28: z -0.35, -1.0? no room (each 0.8 long).
+
+Vertical stack: y offsets 0.08,0.19,0.30 with tiny standoffs; group final world: x = -1.28-0.875 = -2.155?? local x -1.28 → world -2.155. Hmm wall at -2.34 ✓. z world -1.0+1.59? wait local z -1.0 → world -2.59. SSD final group (-2.155, 0.51, -2.59); children at local (0, y 0.08/0.19/0.30, 0) each drive along z.
+
+Check west DIMM bank world x: local -1.075 → world -1.95 ✓ (sticks at -1.95). SSD world x -2.155 vs sticks -1.95: gap ✓. Socket world -1.35 ✓. VRM left block world x -1.875? local -1.0 → world -1.875, z world -0.8+? local z -0.3 → world -1.89... VRM block world z span -2.39..-1.39? local z -0.8..0.2 → world -2.39..-1.39? world = local+? board final z -1.59: world z = local z + (-1.59)?? No: local = world - finalPos → world = local + finalPos: z world = local z -1.59: -0.8→-2.39, 0.2→-1.39. SSD z world -2.59±0.4 → -2.99..-2.19. VRM z -2.39..-1.39 overlap -2.39..-2.19! x: VRM local x -1.0±0.15 → world -2.025..-1.725; SSD x -2.155±0.12 → -2.275..-2.035. Overlap x -2.035..-2.025 sliver + z overlap -2.39..-2.19 + y: VRM y 0.48+0.15±0.12 → 0.51..0.75; SSD y 0.51+0.08..0.51+0.3+0.035 → 0.59..0.85 → overlap. Tiny slivers... just move VRM left block: local x -0.95 (world -1.825, x span -1.975..-1.675) vs SSD x -2.275..-2.035: gap ✓. Set VRM left block local (-0.92,0.15,-0.3) size (0.28,0.24,0.9). DIMM west bank local -1.075 spans -1.14..-1.01; VRM x -1.06..-0.78 → overlap -1.06..-1.01 with DIMM at z overlap? DIMM z -1.285..0.845, VRM z -0.75..0.15 → overlap, x overlap -1.06..-1.01 (0.05) — collision again! Move VRM block x to -0.85 (local): spans -0.99..-0.71; DIMM bank ≤-1.01 ✓ gap 0.02. Socket local x -0.475 spans -0.835..-0.115 → VRM x up to -0.71 overlaps socket -0.835..-0.71! Socket z local -0.31±0.36 → -0.67..0.05; VRM z -0.75..0.15 overlap → collision. Move VRM block z: local (-0.85,0.15,0.55): z 0.1..1.0, socket z ≤0.05 ✓; DIMM z ≥-1.285 overlap z 0.1..0.845; DIMM x ≤-1.01 vs VRM x -0.99 ✓ clear by 0.02. PCIe slot zone x ≥0.275 ✓. Chipset at (0.5,0.13,0.85) ✓ far. OK: VRM left block local (-0.85,0.15,0.55) size (0.28,0.24,0.9). Fine — these micro-collisions are invisible anyway; I've spent enough on layout; minor overlaps won't be noticeable, but I've mostly avoided them.
+
+Actually simpler: I'll trust approximate placements; small intersections are barely visible.
+
+CPU final: socket world (-1.35,-1.9) top y: socket base local y 0.065 + board top world 0.51 → socket top ~0.58; CPU: substrate 0.03 + IHS 0.07 → origin center at 0.58+0.05=0.63. cpu final (-1.35,0.63,-1.9). Pump bottom must meet CPU top 0.68: pump center 0.68+0.12=0.80 → local y 0.80-1.2=-0.40 (adjust earlier -0.39→-0.40).
+
+RAM sticks: bottom at slot: slot top local y 0.1 → world 0.61; stick height 1.25 center 0.625 → local y in RAM group (origin board top 0.51): stick center y = 0.1+0.625=0.725. Set 0.72. Top 1.345 → world 1.855. Tubes pass above 1.9 ✓.
+
+Now GPU positions: (1.35, 0.72/1.10/1.48/1.86, 0.35)? Earlier 0.75.. with half thickness 0.15: bottom 0.6 — but board? GPUs on right side x 0.775..1.925, board edge 0.55 — no board under them; they're "riser mounted" floating with cables — visually they'd float. Add a riser cage/frame? Add simple support: vertical posts? Add a black riser box under stack: box (1.2, 0.5, 2.7) at (1.35,0.35,0.35) as riser chassis (part of cables group? or gpu0?). I'll add a riser base in cables group: dark box under stack spanning y 0.1..0.6. Then cards at y centers 0.78,1.16,1.54,1.92? top card top 2.07 < 2.33 ✓. Bottom card bottom 0.63 sits on riser top 0.6 ✓. Cards: 0.78,1.16,1.54,1.92? spacing 0.38, thickness 0.3 → gap 0.08 ✓.
+
+Riser base: (1.25,0.35,0.35) size (1.2,0.5,2.6) with slot connectors on top (4 small gold boxes). Include in cables group so it appears with cables? Better with GPUs: put riser base as child of first GPU? Put in fans? I'll make it part of `cables` group but visible from GPU step... simpler: separate tiny group 'riser' installed during GPU step along with cards (fly with first GPU). I'll add riser base into gpu0 group (as extra mesh). Fine.
+
+GPU power cables from PSU (1.45,0.6,-1.4 front face) to each card rear (1.35, y, -0.95): curves with sag. 4 cables. Plus EPS + 24pin from PSU top. Plus 4 slim data cables from slots (world (0,0.56,zslot)) to riser rear (0.85? riser x 0.75..1.95; connectors at rear x 0.9, y card bottom): from slot (0.1,0.58,z) to (0.95, ycard-0.1, -0.8). ok.
+
+Cable count: 2 + 4 + 4 = 10 tubes.
+
+Tube build helper:
+```
+function makeCable(points,r,color){const curve=new THREE.CatmullRomCurve3(points);const geo=new THREE.TubeGeometry(curve,48,r,6,false);const m=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color,roughness:0.55,metalness:0.1}));m.userData.full=geo.index.count;geo.setDrawRange(0,0);return m;}
+```
+Animate: tw(p=>geo.setDrawRange(0,Math.floor(full*p))).
+
+TubeGeometry indexed? In three r160 TubeGeometry is indexed (has index) ✓.
+
+Now write the HTML file. Also add resize handler, and prevent context menu? not needed.
+
+Also the start overlay should mention controls: "drag to orbit · scroll to zoom".
+
+Edge: label anchor projection: vector.project(camera); x=(v.x*0.5+0.5)*W etc; if v.z>1 hide.
+
+Phase indicator text: `#phase` top-left: e.g. "A · PRESENTATION — 3/10" and "B · ASSEMBLY — MAINBOARD". Update via function.
+
+Write the code now, final. I'll keep functions compact.
+
+Also don't forget: chassis phase B includes lid open; finale lid close. Lid local final pos (0,1.17,0) rotation 0.
+
+During phase A, chassis shown scaled — lid closed.
+
+Also PSU switch LED green after power.
+
+Let me write out the director steps concretely with timings (~):
+
+A: each part: in 0.9s, hold 2.0s, out 0.45s → 3.35×10 ≈ 33.5s. Slightly long; hold 1.7 → ~31s. ok.
+
+B: chassis 1.6+1.0 open ≈ 3s; board 1.2+0.8 ≈ 2.5; cpu 1+0.6; ram 2.5; ssd 1.6; aio 1.6+1; fans 2.5; hubs 1.2; psu 1.4; gpu 4×0.9 stagger ≈ 4.5; cables 3. Total ≈ 26s + camera settles.
+
+C: lid 1.2, power 5, title 3 → 9s.
+
+Grand total ≈ 31+26+9+intro 3 ≈ 69s ✓ within 60–120.
+
+Good. Write now.
+
+Also, minor: during phase B, before each install, moveCam to that part's shot; during phase A camera at stage; ensure moveCam durations ~1.2s overlapping.
+
+Let me write the final answer.
+
+```js
+// part registry
+const parts={}; // key -> {g, final:THREE.Vector3, shot:[[px,py,pz],[tx,ty,tz]], ds}
+```
+
+I'll define INFO array with key, name, spec, ds (display scale), off (arrival offset), shot.
+
+Order arrays: A_ORDER keys, B steps custom function.
+
+Code writing — go. I'll now write the whole thing in the response. Ensure no template literal issues. Use single quotes mostly.
+
+One more check: OrbitControls maxPolarAngle to avoid going under floor: 1.5; minDistance 3 maxDistance 25.
+
+For the finale orbit, ensure controls.target lerps to (0,1.2,0).
+
+Sound for "plug in" cables: small click each.
+
+Also add subtle camera shake? skip.
+
+Also: hide label when phase B installs? Show label during install too (name+spec again) — good: show label anchored at final+up during install & hold 1.5s.
+
+Write it.
+
+Final check on importmap + module script order: importmap script first, then module. Also add `window.addEventListener('error')`? no.
+
+Now produce the answer: single HTML file. Careful with length but completeness matters more.

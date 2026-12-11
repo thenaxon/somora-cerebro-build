@@ -1,0 +1,38 @@
+--- index.html (model original)
++++ fixed/index.html (somora fix)
+@@ -240,7 +240,7 @@
+     NB.w=noise(1.4); NB.p=noise(1.4,'p'); NB.b=noise(2,'b'); ready=true;
+     audioEl=ctx.createGain(); audioEl.gain.value=1; audioEl.connect(master);
+     ambEl=ctx.createGain(); ambEl.gain.value=1; ambEl.connect(master);
+-    startAmb();
++    ambEl.userData={}; /* [somora fix] startAmb() was never defined; fanLoop() needs ambEl.userData */
+   }
+   const Hz=f=>f;
+   function env(g,t,a,d,peak=1,sus=0){g.gain.cancelScheduledValues(t);g.gain.setValueAtTime(0.0001,t);
+@@ -364,7 +364,7 @@
+       sb.connect(sg);sg.connect(mus);sg.gain.setValueAtTime(.0001,t);
+       sg.gain.exponentialRampToValueAtTime(g*1.5,t+.4);sg.gain.exponentialRampToValueAtTime(.0001,t+dur);
+       sb.start(t);sb.stop(t+dur+.3);},
+-    bell(f,t=g=.0){ if(!ready)return; t=t||now();
++    bell(f,t=0){/* [somora fix] was t=g=.0 (g used before declaration) */ if(!ready)return; t=t||now();
+       const o=ctx.createOscillator(),o2=ctx.createOscillator(),g=ctx.createGain();
+       o.type='sine';o.frequency.value=f;o2.type='sine';o2.frequency.value=f*2.01;
+       const g2=ctx.createGain();g2.gain.value=.28;o.connect(g);o2.connect(g2);g2.connect(g);
+@@ -1246,7 +1246,7 @@
+ const ease={out:t=>1-Math.pow(1-t,3),in:t=>t*t*t,inout:t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2,
+   expo:t=>t===1?1:1-Math.pow(2,-9*t),back:t=>1+2.6*Math.pow(t-1,3)+1.6*Math.pow(t-1,2),
+   lin:t=>t};
+-function tk(t0,dur,fn,ez=ease.inout,onStart,onDone){tracks.push({t0,dur,fn,ez,onStart,onDone,s:false,d:false});TLEN=Math.max(TLEN,t0+dur);}
++function tk(t0,dur,fn,ez=ease.inout,onStart,onDone){if(typeof ez!=='function')ez=ease.inout;/* [somora fix] callers passed {} as easing */tracks.push({t0,dur,fn,ez,onStart,onDone,s:false,d:false});TLEN=Math.max(TLEN,t0+dur);}
+ function cue(t0,fn){tk(t0,0,()=>{},ease.lin,fn);}
+ const V0=new THREE.Vector3();
+ function flyTo(item,to,t0,dur,{arc=60,spin=null,ez=ease.inout,onStart,onDone,from=null}={}){
+@@ -1426,7 +1426,7 @@
+ /* ---- B · assembly ---- */
+ let ta=T_END_PRES+4.4;
+ const asm=[];
+-function step(name,idx,camP,camTg,dur,fn){asm.push({name,idx,camP,camTg,dur,fn,at:ta});ta+=dur;return asm[asm.length-1];}
++function step(name,idx,camP,camTg,dur,fn){if(typeof dur==='function'){fn=dur;dur=camTg;camTg=camP[1];camP=camP[0];}/* [somora fix] calls pass [camP,camTg] as one array */asm.push({name,idx,camP,camTg,dur,fn,at:ta});ta+=dur;return asm[asm.length-1];}
+ 
+ step('MAINBOARD',1,[[520,330,430],[120,60,-30]],5.0,(s,t)=>{
+   const o=board;o.position.copy(o.userData.park);

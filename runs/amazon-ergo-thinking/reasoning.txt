@@ -1,0 +1,986 @@
+I'll craft a complete single HTML file using the three.js CDN importmap, with no other assets. I'll respond only with HTML. I'll create a polished cinematic procedural 3D animation, ~60-120 sec, with automatic presentation of all parts and a plausible assembly. The sound will use WebAudio, and there will be an orbit at any time, replay, and mute. It should have reasonably robust performance. I should think about implementation scope. I'll deliver a long HTML file with CSS UI and JS module imports for three and OrbitControls. I'll use procedural geometry, canvas texture labels, and sprites, maybe with no external assets. It should have the exact part names in the labels. I need to make sure the visible on-screen labels show the names and specs.
+
+I should create a high-quality scene with a case, motherboard, components, etc. The cinematic timeline will be state-driven. The total duration will be ~90 sec. I'll start with an overlay click. The animation will be tied to performance elapsed time. Presentation will show each part sequentially for 10 parts, ~3.5s each =35 sec. Assembly will take ~40 sec, and the finale ~10 sec, for a total of ~90 sec. I could make it 100 sec. The camera will auto-move using keyframe shots; orbit controls will use auto camera moves unless the user is interacting? The camera may orbit at any time, but the default automatic camera work must look good. I can implement target camera position interpolation and lookAt; OrbitControls will be enabled. Should there be a user pointerdown pause? Would it be better for the automatic camera to update position/target unless the user has interacted in the last 6 sec? There should be a UI hint. Or the controls could use auto camera work; pointerdown sets userInteracting and resume after 6 sec. The controls use damping. I'll set the camera pos each frame from the timeline unless now-lastInteraction<5000. OrbitControls target likewise. I should not overwrite the camera during the user's drag. The controls listen for start/end. I'll add a button "Auto camera" maybe not needed. I'll ensure orbiting anytime.
+
+Visual: a dark studio, a grid floor, fog, and procedural spotlights via RectArea? I'll use ambient, directional, point, and spot lights. Should the renderer use ACES tone mapping and shadows? I'll use ACESFilmicToneMapping, output color space SRGB, and antialias. The environment will have no textures. I'll use MeshPhysicalMaterial. Should I use postprocessing? I could import EffectComposer and UnrealBloomPass addons for a cinematic look. That adds complexity but also quality. I'll use a CDN importmap for three and addons. It will be self-contained except for the library. I'll use UnrealBloomPass for subtle emissive glow. I'll use RenderPass, etc., and make sure performance is good. I could avoid it to ensure compatibility. I'll add CSS vignette and letterbox overlays.
+
+Geometry: I'll create a server group; the case RM52 is a 5U rackmount horizontal chassis. Its dimensions are perhaps x width 5.8, y height 2.2, z depth 4.0. The coordinate convention is y up, front at positive z, and rear negative z. The motherboard lies horizontally? A real 5U rackmount tower chassis RM52 likely has the motherboard on the side? The server case is rackmountable with EEB. It should have a plausible visual. I could depict the chassis on a workbench horizontally, with the motherboard mounted on the bottom (horizontal) rather than on the side, and with the 4 GPUs vertical side by side. A better case interior would have the mainboard tray horizontal at y=0.45, the board in the x-z plane, and the CPU and RAM on top. The GPUs are mounted vertically, side by side along x, and extend along z. The PSU is in the rear right. The radiator is at the front at z=+1.55 with fans. The lid is at y=2.25 and is transparent/solid, and it opens via rotation/slide. The camera shows inside. If the lid is closed, it blocks the view. During assembly, should I animate lidOpen and make the lid transparent? Could the lid be removed entirely and then closed at the finale? At the finale, if the lid is opaque, the camera can't see the server internals, but the front fascia LEDs are visible. I'll show the final orbit externally. Could I use a cutaway? For a real assembled server, a closed lid means no internals. For the cinematic view, maybe make the lid semi-transparent? A better lid is dark metal with an opacity of 0.25 during assembly? It should look good and accurate. I could represent the top lid sliding off to the left and then, at the finale, closing it back. At the finale, the camera moves outside the front, with LED strips visible and the front Noctua fans visible behind the mesh. I'll add front panel emissive status.
+
+Case dimensions x=6.4 y=2.5 z=4.8; base bottom, side rails, front panel z=+2.4. Motherboard horizontal x-z at y=0.45, width x=4.8, depth z=3.3. CPU socket around x=-1.2,z=-0.5? RAM along x maybe. GPUs across x? Four dual-slot cards mounted side by side along x? The motherboard has 7 PCIe slots along z. The GPUs are vertical cards, each at a different z? In "mounted side by side," each GPU is a vertical board in y-z plane at x positions? Physically, PCIe slots are arranged parallel, with cards side by side across the slot spacing. If the motherboard is horizontal in x-z, the slots run along x at z positions, and the GPUs are vertical along z? Let's choose the motherboard width x=4.7 and depth z=3.4, with 7 PCIe slots oriented along x at z increments. The GPUs are vertical cards in x-y planes? A PCIe card plugs into a slot along x; the card plane is vertical y-z? Hmm, visually it is not critical. Four GPUs as big blocks standing side by side along x? The exact requirement is "dual-slot blower cards, mounted side by side". I'll create each GPU as a group at x positions -1.8,-0.6,.6,1.8, each with dims 1.05 x 1.35 x 2.4? That results in a huge width of 5.4. Better: the motherboard is 5.2 wide, and 4 GPUs across x with width 1.15 each, vertical y-z, and a blower fan visible on the end at z front? It should have realism.
+
+I could orient the mobo on the left side wall vertically as in a typical case. But horizontal is easier.
+
+Part presentation: I'll show each part floating center stage separately while the server case is hidden or dimmed? Should I build a separate "showcase" group at the origin? Could I reuse the assembled groups? Timeline sequence: at t=0-38 seconds, is there no case? I'll show a "parts parade" one by one, with each part hovering above a pedestal at y=1.4 while the camera orbits. At t=38, I'll start assembly, and the parts move into the case. The easiest approach is to create all part groups initially at showcase positions, then during assembly animate them to their installed transforms. Should the chassis be shown first at t=0? The part list is 1 Chassis, etc. Timeline:
+0-3 intro title "CEREBRO / 5U AI WORKSTATION / ASSEMBLY SEQUENCE"
+3-7 Chassis (4 sec)
+7-11 Mainboard
+11-15 CPU
+15-19 Memory
+19-24 GPUs (5)
+24-28 cooling
+28-31 PSU
+31-35 storage
+35-39 fans
+39-42 hubs
+Assembly:
+42-47 open chassis (case appears, lid slides)
+47-52 mainboard
+52-57 CPU
+57-63 RAM 8 modules sequential
+63-68 SSDs
+68-75 radiator fans + pump
+75-79 case fans and hubs
+79-83 PSU
+83-91 GPUs 4 sequential
+91-96 cables
+96-100 lid close
+100-108 power on boot LEDs fans spin sound
+108-116 final title and rotate. Duration ~116 sec (within 60-120). Then finished keeps rotating. Replay resets.
+
+I could reduce it to ~105. There should be a UI timeline progress. Presentation labels. Each part appears one after another. I can set showcase group visibility and use scale/position transitions. Perhaps the case should be hidden in the scene background during the part showcase except for the current one. At t=3 for the chassis showcase, the case is visible. At t=7 the chassis fades/shrinks away and the mainboard appears, etc. At assembly t=42, the case reappears. I'll build each group, set its position at the showcase location (0,1.4,0), and rotate it. The mainboard geometry is 5x3.4, huge, but the camera can fit it. The GPUs group has four cards in the showcase at maybe 4.8 width. Then there is the RAM set, etc. For assembly, I'll animate from the showcase transform to the installed transform. I could have the showcase group as independent clones, along with the installed groups. It is easier to create showcase objects via factory functions separate from the installed ones. I'll avoid cloning materials; the issues are fine. I can write build functions that return a group and metadata. I'll build 10 showcase groups and installed groups. There is geometry overhead, but that is okay.
+
+Animation timeline events and labels:
+- The UI top brand is CEREBRO // RM52, with the status phase and timecode.
+- The caption panel sits bottom-left with kicker "01 / 10 · CHASSIS", the exact title, spec, and description.
+- Assembly captions are similar.
+- Should I use HTML labels with leader lines? They need to be on-screen labels. A caption is sufficient. I could also create floating sprite labels in 3D using canvas textures, generated in code. I'll add CSS2D. I'll use canvas sprite labels for e.g. CPU socket, DDR5 channels, and GPU names. But canvas textures are allowed because they are generated in code. I'll use makeLabel(text, sub?) with SpriteMaterial transparent depthTest false? It could clutter. Should I add small labels attached to the parts showcase? The HTML caption shows the exact names. For assembly, a callout overlay will be at bottom left. Good.
+
+Sound:
+I'll use a Web Audio API procedural class. On clicking start, I'll initialize AudioContext, master Gain, and compressor. Mute toggles master gain. The ambient hum uses oscillators at low volume. Sounds are scheduled by detecting timeline event transitions, not setTimeout, to handle replay.
+Methods:
+For the method tone(freq,dur,type,vol,slide), I'll use an oscillator with a gain exp envelope.
+For noise(dur,vol,filterFreq), I'll use a buffer generated at runtime.
+For click(), I'll use noise .03 highpass + tone.
+For screw(), I'll use a series of short noise bursts and square ticks, using audio ctx times.
+For whoosh(), I'll use noise with a bandpass frequency ramp.
+For boot(), I'll use tones at 55, 110, etc., plus a chord.
+For fanHum, should I start a continuous oscillator/noise? I'll create a fanGain with looping noise and filters, and set the target at power on.
+For the method music(intensity), should I use ambient pad oscillators? I'll use a subtle generative sequencer updated in tick based on audio time. I could schedule an ambient note every 2 sec while running. It need not be too complex.
+Browser audio resumes on click to start. The mute toggle text is "SOUND ON/OFF". Replay resets audio and sounds.
+For timeline sound triggers, at presentation start I'll play a whoosh. As each part appears, I'll play a click or servo. In assembly, I'll play a screw sound at the mainboard, a CPU lock click, a click for each RAM module, an SSD screw sound, radiator fans, etc. At power on, I'll play boot and fans. I'll use a trigger set per replay. Should I avoid sound when muted? The nodes still run at zero. Fine.
+Autoplay starts after the click. There is a start overlay button. The mute toggle is always present. Replay is visible at the finish, and maybe as a top button at any time. The button restarts the sequence. Does replay require a user gesture? Audio is already unlocked. I'll reset start=performance.now. The start overlay is hidden.
+
+Fans spin: I'll create fan rotor groups with blades, store the rotor refs, and give each an axis. Should the geometry blade boxes be rotated around y? The fans are mounted at the front in the z direction; I'll create the fan as a group with a ring torus (by default the torus is in the xy plane facing z) and blades in the xy plane that rotate around z. The front intake fans are at z=1.85. Should the rear exhaust fan be similar but horizontal? The radiator has 3x120mm fans in front, stacked vertically? 360mm radiator at the front, 5U case height 2.5, radiator with 3 fans stacked along y at y .55,1.25,1.95. The 6 front intake fans requirement: 6 Noctua NF-F12 front intake and AIO radiator mounted front. Could I mount 6 fans, 3 radiator fans plus 3 additional? A real 5U front may fit 4x120? Does the RM52 5U support 3x120 front? I need 6 front intake fans. I can depict two columns of three fans across the width, with the radiator behind one column? I need to include 6 visibly: radiator 360mm at front with 3 fans, plus three case intake fans? Could create radiator horizontally? Is the case width enough for 3 fans across? 3x120 = 360mm width, vertical height 120. In 5U ~220mm height, radiator 360 wide horizontally behind front, fans 3 across x at y=1.25. Then extra 3 fans? Could mount second row? Case height insufficient. Could stylize 2 rows of 3 (each fan scaled 0.45) across front, upper row radiator, lower row intake. But dimensions. Better make case coordinate width=6.4 and height=2.5, 3 fan units each diameter 0.78, three across x. Radiator horizontal at y=1.45 with 3 fans, additional 3 intake at y=.55. This technically packs 6 fans front in 2 banks; visually plausible enough. 360mm radiator wide. Pump tubes run from radiator to CPU. I'll use TubeGeometry with CatmullRomCurve3, with no external assets.
+
+Case front at z=2.4. Fans in xy plane at z=1.95. Radiator box dims 3.0 x.9 x.18 at y=1.45, intake fans at y=.48. Motherboard at y=.35 may intersect lower fans but okay. 5U case 2.5 high.
+
+Motherboard horizontal x=5.3 z=3.4 at y=0.42. CPU at x=-1.25, z=-0.55. RAM slots x maybe -0.1 to 1.9? 8 modules along x? Place 8 RAM modules in row across x from -1.9 to 1.9 at z=0.3, but CPU also. M.2 area z=-1.2. GPUs installed in rear area z=-1.1? I'll avoid overlaps.
+
+I'll map:
+Board: x width=5.2, z depth=3.5, center z=-0.15. y=0.48.
+CPU at (-1.35,.58,-0.65), size 0.85.
+RAM: eight modules at x from -0.2 to 2.2? Four each side of CPU? Real WRX90 has 8 DIMM slots perhaps 4 each side. Place modules vertical, each geometry box width 0.12? RAM module standing: circuit board dims 0.10 x 0.65 x 1.05 if slots run z. positions x=-.35,.0,.35,.7? CPU at -1.4. 8 modules to right from x=-0.2 to 1.55, spacing 0.25, z=-.55. This looks dense. Or two banks of 4 on either side CPU, x positions -2.2,-1.95,-1.7 and -0.85,-.6,-.35 plus etc. Simpler 8 in row at x=-1.8 to 1.8 z=0.65. CPU z=-0.8. Good. RAM modules width 0.16, height 0.65, depth 0.9, vertical with heat spreader. 8 across x. Labels "CH1...CH8" sprite? Add small emissive top.
+PCIe slots: 7 thin boxes across z? At y=0.55, x=0 z positions -1.25 to 0.75? But RAM conflict. Put slots z=-1.15+ i*.23 (7 slots to 0.23), x=0. GPUs rise at z=-1.1 + i*.48 for i 0..3? Four cards side by side along z not x. Each GPU dims x=3.4? Hmm.
+
+Alternative visual accepted if not physically exact. Four GPUs installed standing side-by-side along x, each at x=-1.8,-.6,.6,1.8, z=-0.9, y=1.25. Each card dimensions width=1.05 height=1.35 depth=0.28? Blower at front z=0.2. Motherboard PCIe slots under each at x positions. Even if slot orientation off, visually "4 GPUs side by side". GPU geometry: card group oriented vertical with main PCB box (width=1.05,height=0.75,depth=0.08), shroud box width=1.0,height=0.65,depth=0.42, two slot thickness. Blower fan cylinder rotated x 90? Cylinder default axis y; fan at z=0.28 facing front, rotate x=pi/2 => axis z. Add torus. GPU label "RTX PRO 6000" canvas sprite or plane canvas texture. Add green? NVIDIA Blackwell Max-Q perhaps dark with silver and subtle green LEDs. Four cards at x positions, z=-0.8. y=1.25. Top below lid 2.5.
+Motherboard under, CPU at -1.3,z=.85? RAM z=0.8. GPU z=-0.9. SSDs near x=1.6,z=0.85? Enough.
+
+PSU at x=1.75,y=0.85,z=1.25? It could conflict with the GPUs. Put the PSU rear right at x=1.8,z=1.3, y=0.8, dims 1.4x.8x1.6. Motherboard etc. GPUs z=-1.1, RAM z=0.5. SSDs at x=1.5,z=0.75. PSU x=1.7,z=1.35 maybe near RAM. Fine stylized.
+
+For cables, curves run from the PSU to the motherboard, GPUs, and fans, with yellow/black cables and emissive? I'll use TubeGeometry; should I animate draw? I could reveal them with scale or progressive visible groups. I'll create cable groups per event, set visible based on assembly time, and animate scale? I could use a mesh material opacity fade. Simpler group scale y? Curves. At cables stage show one by one with whoosh/click. A cable from PSU to GPU etc. Should animate.
+
+AIO: the radiator group is installed at the front. Fans are included. The pump block is on the CPU with emissive ring and tubes. During presentation, the cooling group has a radiator+block floating. During assembly, the radiator moves into the front and the pump appears later at the CPU. There are separate subgroups.
+
+Fans: 6 front + 1 rear, fan hubs 2. Presentation fans group includes 7 fan geometries arranged; hubs group 2. Assembly case fans: 3 extra front intake plus rear exhaust; radiator fans are added with the radiator, but the parts list says 6 front intake. I'll make the radiator include 3 fans and the fans assembly include 3 more fans, with a caption explaining "6 × NF-F12 front intake (3 radiator + 3 chassis)". Rear NF-A14. Hubs mount near the front.
+
+For the chassis showcase, create a case with the lid closed? At presentation, the case rotates and is semi-transparent? Build it full. For installed assembly, a separate chassis group. Could I build the chassis base and lid separately? Use createChassis(mode) to return a group with a userData.lid. The showcase is at y maybe 0. I'll animate turntable rotation.
+
+For showcase transitions, define showItems array each with start,end,title,spec,desc,group. During render:
+if t in [start,end): local = ...; group.visible = true; group scale easeOutBack maybe; group.position.y = baseY + sin...; group.rotation.y = t*...; opacity? Materials are not easily shared if fade. Scale in/out. At a boundary, the previous one is invisible. Keep the pedestal always visible, along with the background ring.
+Case showcase dimensions need a camera distance of ~9. The mainboard is ~5.5 wide. The camera shot positions follow accordingly.
+Set showcase root at (0,1.3,0). For the chassis, geometry base centered at y=0? My create chassis group coordinates relative to base. Put root at y=0? Better to normalize each group around the origin. Factories build around the origin. Installed groups need their positions set accordingly.
+
+I could use a wrapper for showcase and set scale scalar. For groups built around the assembly origin, e.g. the motherboard built centered at the origin. Good.
+
+The installed object root serverGroup is at (0,0,0). During presentation, serverGroup.visible=false except chassis? At t<asmStart, hide serverGroup, show showcaseRoot. At t>=asmStart, hide the showcase and make server visible. At assembly start, show the chassis base installed. I need to create the chassis installed. Its lid opens.
+
+Camera:
+At presentation, each item has a camera position/target and slow movement. Could define function presentationCamera(item, local, time):
+base angles vary; radius item.camRadius. camera position = [sin(angle)*r, height, cos(angle)*r] target [0,1,0]. angle = base + local*0.5. Use smooth damp? Direct interpolation between shot definitions using catmull? I can calculate per-segment start/end camera and lerp smooth. Each item cameraPos arrays:
+chassis: (8,5,9)->(6,3.6,7)
+mainboard: (6,7,6)->(4,5,8)
+CPU: (3,2.4,4) close
+Memory: (5,3.5,5)
+GPUs: (7,4,7)
+cooling: (6,4,8)
+PSU: (4,3,5)
+storage: (3,2.5,4)
+fans: (5,3,5)
+hubs: (3,2,4).
+I could use a generic orbit around the current item with varying radius/height and target. At cuts, direct camera cuts are cinematic; ease within a shot. Add letterbox bars. Should I use camera.position.lerpVectors and smooth? At local start, cut. Add handheld tiny noise.
+At assembly, I'll define shot keyframes with times and camera positions:
+42 open chassis wide (7,6,9)
+47 motherboard top (6,8,7)
+52 CPU close (-4,4,4)
+57 RAM close (3,5,4)
+63 SSD close (4,4,3)
+68 radiator front (7,4,9)
+75 fans front (6,3,8)
+79 PSU (6,4,5)
+83 GPUs (-6,4,6)
+91 cables top (6,7,8)
+96 lid wide (8,5,9)
+100 boot front (7,3.4,10), target server
+108 final orbit radius 10, height 4, angle time.
+I'll have a getCamShot(t) array of time,pos,target; find surrounding, interpolate smoothstep. This produces continuous moves (no cuts) and is good. At t>=108, orbit.
+
+Assembly animations:
+Each installed part has userData.installed, perhaps a final position/quaternion, and a visible start.
+I'll define a function install(obj,start,duration,fromPos,fromScale=.7), where at t<start visible false, during local 0..1 position lerp from "fly-in" offset plus final. But part-specific path. Use finalPos stored. At start, object appears at final + offset e.g. (0,4,3), scale .8, moves with easeInOut. Rotation y from 0.6 to final. At t>=start+dur final. Each object group position final and children positions. For board, etc.
+
+Mainboard: installed at (0,.48,-.2). At the start, 47.5, from y=5.
+CPU: installed at board local? If serverGroup contains the board and CPU separate, world positions. Put the CPU installed group at (-1.25,.63,-0.65). At 52.5, drop from y+3, and rotate? Add socket frame and CPU chip. Socket on board always appears with board, CPU chip separate.
+RAM modules each final positions across x etc. Start 57+ i*.45 (8 modules over 3.6 sec), drop. Each module group built vertical with final y=1.0. Start y=4.
+SSDs at 63+ i*.8, final positions maybe x=1.4,z=.8+... y=.64, flat board, scale.
+The AIO radiator at 68.5 comes from the front z+4. Pump at 71.5 drops onto the CPU. Tubes maybe reveal at 72.5.
+Fans additional at 75 + i*.5, rear at 77. Hubs at 77.8, 78.3.
+PSU at 79.5 slides from x+4.
+GPUs at 83 + i*1.5, drop from y+4 and click at lock. Each 2 sec. Cables at 91-96 reveal 6 cables.
+Lid closes at 96-99.5.
+Power on at 100. LEDs and emissive materials ramp. Fans spin only after 100.
+At t>=116, finished rotate: serverGroup.rotation.y? If rotate entire server including case, camera orbit already. Requirement finished server keeps slowly rotating. Rotate server root after final at 0.08 rad/sec. But assembly installed positions all in root. serverGroup rotation y gradually from 0 at 108? Use at t>108 serverGroup.rotation.y = (t-108)*.08. Camera final orbit too might be overkill. Requirement server keeps slowly rotating, camera can slow orbit. At t>116 root rotates continuously. At finale camera front. For replay, reset rotation.
+
+Lid: create chassis with base static and lidGroup. At assembly server visible, lid initially closed at t=42 then opening animation 42-46: lid position x maybe -? Lid final at y=2.5. Open by lift y +2 and slide x -3, rotate z .15. At t<42? assembly starts 42. At 42 lid closed then moves. At finale 96-99.5 lid returns. Chassis base includes front panel, rack ears, bottom, side walls low, rails. Keep top open. When lid closed, opaque top. During presentation chassis showcase, slowly rotate closed case and maybe front LED off. Could make separate showcase chassis where lid semi-transparent? Use closed.
+
+Materials: metal silver, darkMetal, black, PCB green/dark, gold, ram black, nickel, glass? Use MeshStandardMaterial. Edges using EdgesGeometry LineSegments for PCB etc. Utility box(w,h,d,mat,x,y,z,r=0) with RoundedBox? Three addons geometries? I could import RoundedBoxGeometry from addons for polished shapes. import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'; Allowed. Use this for many. Performance okay. Utility roundedBox.
+
+Screws: cylinders at board corners, animate rotation during screw events? Add screw meshes. At mainboard install show 6 standoff screws. Click sounds. Could rotate all screws via refs based on t 49-51. CPU socket lever rotates.
+
+Fans create rings with TorusGeometry and 7 blades. Blades use Shape? Could use boxes rotated. Fan rotor group with blade mesh shape custom BufferGeometry? Simpler 7 rounded boxes at radial positions, rotate z. Ring torus. Fan rotor spin around z. Materials Noctua industrialPPC are dark brown? Noctua industrialPPC typically black/brown? NF-F12 industrialPPC-3000 PWM all black with dark brown accents? Use black frame, dark grey blades, subtle brown corners. Add hub cylinder.
+GPU blower fans rotor around z? Each GPU blower at z front. Store rotors with axis z.
+LED materials shared? I need to control power. ledMaterials array MeshStandardMaterial with emissiveIntensity. At boot set intensity. Fans spin. Front panel logo "CEREBRO" via CanvasTexture on plane, generated code. Canvas textures okay. Use makeTextTexture function. Text labels can use canvas. Ensure no external fonts? Use system monospace CSS and canvas sans-serif. Fine.
+Make front panel plane with text "CEREBRO" and small "RM52 · 5U". Add rack ears with holes. Ventilation using repeated slats. Mesh front? Front fans visible through dark transparent grille. Add bars.
+
+Motherboard details: PCB rounded box dark green, 7 PCIe slots as long x width? Add slot boxes at z=-1.25+i*.22, x=0, width 3.8, depth 0.09. CPU socket at -1.4,.75 etc. Add VRM heatsinks, capacitors, connectors, PCIe 5.0 labels. 8 RAM slots under modules. M.2 heatsinks.
+
+CPU: AMD Threadripper PRO 9965WX. Build chip silver heat spreader with text canvas "AMD\nRYZEN THREADRIPPER PRO\n9965WX" maybe texture plane on top. CanvasTexture. Add gold substrate and tiny caps. IHS rounded box. CPU label presentation caption exact.
+
+RAM: black DIMM PCB vertical, heat spreaders, Samsung? Not specified, use generic ECC RDIMM no brand. Top gold contacts. Text "32 GB\nDDR5-5600 ECC". Each module perhaps canvas label sprite too heavy. Use small canvas texture repeated? One material label shared. Add LED-like gold line. 8 channels sprites in assembly? Caption exact.
+
+SSDs: M.2 sticks 2280 with dark PCB, controller chips and NAND, labels:
+Samsung 990 PRO 1 TB (system)
+Samsung 990 2 TB
+Crucial T705 4 TB PCIe 5.0 (models)
+I need exact on-screen labels. I'll create canvas texture labels on each, and the captions will cycle.
+GPU: canvas texture "NVIDIA\nRTX PRO 6000\nBLACKWELL MAX-Q\n96 GB" on shroud. Caption exact all.
+PSU: box with fan grille, text "Seasonic PRIME PX-2200\n2200 W · 80 PLUS PLATINUM" (real spec maybe platinum? PX-2200 likely 80 PLUS Platinum? Seasonic Prime PX-2200 ATX 3.0 80+ Platinum maybe Titanium? Avoid extra spec inaccurate, label "2200 W").
+AIO: radiator silver/black box with fin lines, 3 fans attached; pump block cylinder or rounded box with cap and ring. Tubes.
+Hubs: small boxes with 8 ports, label Arctic Case Fan Hub.
+Fans caption exact names.
+
+Showcase item each group built. I'll create labels via sprite hover: createTextSprite with title and subtitle, placed above or below. HTML caption enough, but sprite label adds polish. I can add sprite to each showcase at y=-1.4? Text always faces camera. Use canvas 1024x256, transparent, draw text. Sprite scale 4,1. It could be readable. Keep no 3D labels in installed perhaps.
+
+Renderer and composer: UnrealBloomPass with strength 0.45 radius 0.6 threshold 0.85. Many materials no emissive. At boot LEDs glow. Import addons. Render composer. I'll handle resize.
+No audio files.
+
+Start overlay: full-screen with central button, title, spec summary, "Headphones recommended · Procedural audio". On click start. Clear start overlay. UI mute top right and Replay. Start overlay includes canvas background animation before start? Render scene at t=0 with title? requestAnimationFrame render turntable backdrop, perhaps case silhouette. Could render server? At t=0 showcase chassis not started? Use renderScene(-1) background with case on pedestal. Start overlay.
+The overlay click event should initialize audio and startTime. "Click to start" actual button.
+Replay button restarts. If clicked before start? hidden/disabled? Show after start. Replay top button.
+Mute toggle initial "SOUND ON" after start? Audio not init. On click if no ctx just muted bool update. Clear.
+Progress segments markers? UI bottom progress line with phase labels PRESENTATION / ASSEMBLY / BOOT / ONLINE. Time display 00:00 / 01:48. Total 116. At end display 01:56 and Replay.
+Timeline captions update only when changed. Use HTML fade class? updateCaption sets content and animates via element.animate. Avoid every frame restart.
+Chapter small toast perhaps.
+
+Accessibility: buttons. Mouse orbit hint bottom right. UI pointer-events none except buttons.
+
+Timeline detail constants:
+const T = {
+intro:0,
+presentationStart:3,
+assemblyStart:42,
+open:42,
+board:47,
+cpu:52,
+ram:57,
+ssd:63,
+aio:68,
+fans:75,
+psu:79,
+gpu:83,
+cables:91,
+lid:96,
+boot:100,
+final:108,
+end:116
+}
+Presentation items start:
+chassis 3-7 (4)
+mainboard 7-11 (4)
+cpu 11-15
+memory 15-19
+gpu 19-24 (5)
+cooling 24-28
+psu 28-31 (3)
+storage 31-35 (4)
+fans 35-39 (4)
+hubs 39-42 (3)
+Total 39 sec. Assembly:
+open 42-47 5
+board 47-51.5 (4.5)
+cpu 51.5-56? But ram 57. Use 52 etc.
+RAM 57-63 6
+SSD 63-68 5
+AIO 68-75 7
+fans 75-79 4
+PSU 79-83? GPUs should 83; 4 sec.
+GPUs 83-91 8
+cables 91-96 5
+lid 96-100 4
+boot 100-108 8
+final 108-116 8.
+Total 116. Good.
+
+At t=0-3 intro overlay within scene: caption "CEREBRO" and "A 5U AI server, assembled from silicon..." with no part. At t>=116 final title remains.
+
+Presentation object visibility:
+showcaseRoot visible t<42. At t 0-3 perhaps show chassis ghost slowly? Intro background with chassis at low scale? Set items visible only start-end. Pedestal visible t<42. For each show item, use scale animation:
+age=t-start; remaining=end-t.
+enter=easeOutCubic(min(age/.8,1)); exit=smoothstep? scale = enter * (remaining<0.5 ? remaining/.5 :1). At exact transitions.
+position.y base + sin(age*1.3)*.08.
+rotation.y = age*.35 + item.spinOffset; rotation.x small.
+For chassis group built centered at origin with y base? createChassisShowcase group geometry centered y=0 (case from -1.25 to +1.25) so root at y=1.5. Other board etc center. Showcase root at y=0? Set item.group.position base (0,1.5,0). Camera target y=1.3. Pedestal at y=0? Floor y=-1.3. Add circular pedestal cylinder at y=-1.15. Showcase parts y=1.4. GPU group height 2, okay.
+Server assembly floor y=-0.15? Case bottom y=0, base extends 0..2.5. Set server root position y=-1.1? Floor at -1.25. If case base bottom y=0 and server root y=-1.1, bottom at -1.1. Presentation pedestal top -1.05. Good. Camera target server y=0.3? root base y=-1.1, case center y=.15. Use target (0,.2,0). To avoid confusion, server root at (0,-1.15,0), case base from y=0 to2.5. Assembly target y=0.1. Final camera target y=.1. Showcase root target y=1.3.
+
+Chassis create base:
+group:
+bottom roundedBox(6.5,.15,4.8) at y=0.075
+left/right side walls? If walls height 2.3 at x±3.2, opaque silver could block view. Use side rails only, bottom and back. Side panels perhaps one at x=-3.2 height 2.3 with material silver transparent? Case real. For assembly visibility, side walls can be low 0.15 and vertical posts. Add 4 corner posts, top rails. Front panel at z=2.35 with height 2.5 and width 6.5, but if solid, blocks fans from front. Use dark transparent material opacity 0.35 and vents. Fans at z=1.95 visible.
+Rear panel at z=-2.35 with vents and exhaust fan.
+Lid box 6.5,.10,4.8 at y=2.5.
+Rack ears at x±3.45 y=1.25 z=2.45, boxes .35,2.4,.18 with screw holes (cylinders dark).
+Front panel text plane at z=2.46 facing camera +z. Plane default xy, good.
+Case fans front z=1.9.
+Lid userData.
+Chassis showcase closed, rotate, perhaps LED strip cyan off. Add screws.
+
+Materials transparency sorting may be okay. For showcase, lid opaque. Assembly lid open moves.
+
+Case installed fans etc:
+Coordinates root:
+board y=0.38.
+CPU y=0.57.
+RAM y=0.95.
+GPU y=1.35.
+PSU y=0.9.
+Radiator y=1.55 z=1.75.
+Additional fans y=0.55 z=1.85.
+Rear fan at (0,1.3,-2.05), rotation? Fan default in xy plane facing z, good. NF-A14 scale 1.15.
+Motherboard z=-0.25.
+GPUs z=-1.25? Four x positions -1.95,-0.65,.65,1.95. Each width 1.15. total 4.8. y=1.25. Height 1.45 top 1.975. Good. z depth 0.5. Motherboard PCIe slots perhaps under x positions? Add slots at z=-1.35 + i*.23. GPU x? Visual okay.
+RAM z=0.75 across x, y=0.9. CPU at -1.35,z=-0.1? SSD at 1.55,z=0.65. I'll choose:
+CPU (-1.45,.58,-0.45)
+RAM row x=-0.45 to 1.6? 8 modules spacing 0.27 =1.89, centered x=.45? positions x=-0.45 + i*.27 => -0.45..1.44. z=0.65.
+SSD positions x=-1.7 + i*.65? Flat M.2 near z=1.0, but PSU at x=1.9,z=1.2. Put SSDs at x=-1.8,-1.15,-0.5,z=1.15,y=0.56. Each M.2 geometry width 0.55? Real M.2 length 0.8, orient x? Build createSSD group with PCB box(.42,.05,1.0) (2280 along z). Place x=-1.85,-1.25,-0.65 z=1.15. PSU x=1.8,z=1.1. Good.
+CPU z=-0.75. RAM z=0.4. GPUs z=-1.35. Fine.
+PSU dimensions 1.35,.75,1.4, at x=1.95,y=0.75,z=1.25.
+AIO tubes from radiator (0,1.5,1.65) to pump(-1.45,1.0,-.45) via points.
+
+Motherboard 5.5x3.7 centered z=-0.15 fits. Standoffs.
+
+Cable curves:
+psu to board 24-pin: start (1.5,.9,1.2), etc to (2.2,.6,.4)
+psu to GPU each: from (1.8,1.0,.8) to gpu x,1.4,-1.0.
+pump power, fan hub.
+Use TubeGeometry radius 0.025, 32 segments. Materials black/dark and yellow stripe? Create two tubes slightly offset? Simple black cables and small connector boxes. Reveal cable group at start times by visible. Animate scale? Tubes can't draw easily. Set group visible and material opacity with transparent fade. Shared materials? Create per cable material clone. At local fade. Scale y from 0.8 to1.
+At boot, data pulses: small emissive spheres moving along curves? Could add Points? Optional. Add userData.curve and pulse mesh; at powered, position getPoint((time*.2+offset)%1). Nice cinematic.
+LEDs: case front cyan and GPU green, RAM small LEDs, pump ring. At boot intensity. Boot sequence front text "CEREBRO" perhaps screen overlay diagnostic lines: caption at 100 "POWER ON", at 102 "Memory training · 8/8 channels · 256 GB ECC", at 104 "NVIDIA · 4/4 GPUs · 384 GB VRAM", at 106 "NVMe array online · Fan curve synchronized", final at 108. Should have captions update. On-screen boot diagnostics HUD right panel perhaps. Add #diagnostics visible boot, lines update based on t. Final title card centered top? At final show overlay title at bottom? Requirement final title card exact "Cerebro — 4× RTX PRO 6000 · 384 GB VRAM · 256 GB RAM". Use finalCard visible t>=108 with exact text. Keep after end. Title capitalization exact. Caption final perhaps hidden to avoid duplicate.
+At finished server keeps rotating and final card remains, replay button pulses.
+
+Audio implementation details:
+class Sound {
+constructor... this.ctx=null; this.muted=false; this.events=new Set; this.nextMusic=0;
+init() { ctx=new AudioContext; master=Gain -> compressor -> destination; master.gain.value=muted?0:.75; create ambient Fan: bufferSize 2 sec random; loop source->biquad lowpass 400->fanGain gain 0 -> master; start. Ambient pad maybe two oscillators sine 55,82.4 gain 0.015. }
+setMute...
+tone(freq,dur=0.1,type='sine',vol=.1,when=0,slideTo) ...
+noise(dur,vol,filter=1000,when=0,type='bandpass') createBuffer each time (could cache noiseBuffer 2sec).
+whoosh() noise 0.5 0.08 with filter freq ramp? my noise method can't ramp perhaps filter.frequency.setValueAtTime(200); exponentialRamp...
+click()...
+screw() for i 0..7 noise 0.035 0.05 2500 at when+i*.06, tone(120,...).
+boot() tones at times etc.
+update(t,dt) { if t>=100 fanGain.gain.setTargetAtTime(.12,...); else 0; schedule music every .25? Use if ctx.currentTime>nextMusic and running: tone chord subtle; nextMusic=...+2.4. }
+trigger(id,fn) if !events has and t>=... events.add then fn. Use timeline tick event conditions, including if tab jumps? Each frame. On replay events.clear and fan gain 0.
+}
+At each presentation item start trigger `p${i}` with whoosh and click. At assembly triggers:
+42 open: whoosh
+47 board: click+screw at 49
+52 cpu: click at 54
+RAM each i at 57+i*.45: click
+SSD each: screw
+68 radiator: servo, 71 pump: click, screw
+fans each click, hubs click
+79 psu clunk+screw
+GPU each clunk at start+1.0
+cables clicks
+96 lid close servo and clunk at 99
+100 boot sound and fan start.
+I'll trigger sounds by `sound.at('id', t>=time, ()=>...)`, but on reset, if t starts 0. Methods.
+
+Mute toggle button text. If AudioContext suspended and start clicked resume. On visibility? not necessary.
+
+Replay:
+startTime=performance.now(); triggered.clear(); server rotation reset; final card hide; diag hide; sound.reset(); captionLast=''; replay button perhaps text.
+No further interaction. Start sequence auto.
+At end running true, finished true, elapsed=116+(now-endTime) for rotation. Progress capped. Caption remains final. Sound ambient continues. Camera auto orbit. Replay works.
+Time variable raw=(now-startTime)/1000. t=Math.min(raw,END). For animations after END use raw for rotation and fan spin. If replay, same.
+Before start render t=0 but showcase hidden? Start overlay background custom: serverShowcase perhaps chassis visible at t=3? RenderPresentation(3.5) static rotating with now. Could call updateScene(3.2, now/1000) behind overlay, but caption behind overlay. At animate if !started updateShowcase(3.4,time) with chassis. At start resets.
+
+Camera user orbit:
+controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping=true; controls.dampingFactor=.06; controls.minDistance=2.5; maxDistance=24; maxPolarAngle=Math.PI*.49? If target inside and camera below floor? maxPolarAngle=Math.PI/2.05. enablePan=false? User may orbit, allow pan perhaps screenSpacePanning. controls.target.
+let lastUser= -Infinity; let interacting=false;
+controls.addEventListener('start',()=>{interacting=true;lastUser=performance.now();});
+controls.addEventListener('end',()=>{interacting=false;lastUser=performance.now();});
+In animate after updateScene, if started and performance.now()-lastUser>5000: apply auto camera. Else controls.update(); But when auto, set camera position/target then controls.update() may damping alter? OrbitControls update uses current camera and target; setting both should maintain. If user recently interacted, don't auto. Show hint "AUTO CAMERA" vs "FREE ORBIT · auto resumes". Could add click small "Camera: Auto" button? Not needed. At start overlay, mouse orbit possible behind? canvas pointer events but overlay covers. After start.
+Auto camera transitions with t. To avoid camera cuts at user resume, lerp from current to desired with factor 0.04? At each frame desired; if just resumed, smooth. Use `camera.position.lerp(desired, 1-Math.exp(-dt*2.5))`, controls.target.lerp. During initial set direct. During presentation within shot continuous. This smooths cuts undesirably but cinematic. For closeups, okay. I can compute desired every frame and lerp 0.08. At t final. For user orbit, auto resumes after 4s smoothly. controls listen start triggered also when auto? controls.update doesn't emit start. good.
+Camera collision not needed.
+Auto camera disabled while user drag. Wheel also triggers start/end? OrbitControls emits start/end on wheel? likely. lastUser updated.
+
+Postprocessing and label sprites:
+renderer.setSize, composer.add RenderPass, UnrealBloomPass(new Vector2(w,h),.55,.6,.85). OutputPass? With composer, need OutputPass for tone mapping/color space? Three render pipeline: RenderPass, Bloom, OutputPass. Import OutputPass. Use renderer.toneMapping=ACESFilmicToneMapping; OutputPass handles tone mapping and sRGB. Add OutputPass. If no OutputPass, bloom output perhaps linear. Use.
+Set renderer.toneMappingExposure=1.15.
+Shadows: renderer.shadowMap.enabled=true PCFSoftShadowMap. Key DirectionalLight cast shadow map 2048, many meshes cast/receive. Utility set cast/receive. 100s of meshes okay. Composer performance.
+Floor plane MeshStandardMaterial color 0x080b10 roughness 0.55 metalness .35. GridHelper colors. Circular rings using RingGeometry rotated x -pi/2 with MeshBasicMaterial transparent. FogExp2 perhaps scene.fog=new Fog(0x05070b,12,32). Background Color.
+Lighting: HemisphereLight(0x9db7ff,0x08090c,1.0), key DirectionalLight(0xd9ecff,3) pos(4,9,6), rim SpotLight(0x39aaff,150?) Three modern physically correct intensity. Use SpotLight(0x66aaff,120,30,Math.PI/4,.5,1.5) pos(-6,8,-4). PointLight cyan 20 etc. Standard material visible. RectAreaLight? no need.
+Add overhead light panels emissive boxes for reflections? No environment, metal materials may look black without env. MeshStandardMaterial metalness .7 with direct lights still. Use ambient and large area? WebGLRenderer no environment. Could create scene environment via RoomEnvironment addon and PMREMGenerator! Import RoomEnvironment from 'three/addons/environments/RoomEnvironment.js'; no external asset, generated. `const pmrem=new THREE.PMREMGenerator(renderer); scene.environment=pmrem.fromScene(new RoomEnvironment(),.04).texture;` This gives good reflections. Allowed addon. Use environmentIntensity? scene.environmentIntensity=0.7 perhaps. RoomEnvironment bright. Great.
+No external textures. CanvasTexture generated.
+
+Geometry utility:
+function mesh(geo, mat, parent, pos=[0,0,0], rot=[0,0,0]) { ... }
+function rbox(parent,size,pos,mat,r=.04) { new RoundedBoxGeometry(w,h,d,4,r) } // Constructor(width,height,depth,segments,radius). If radius > half min dimension? clamp.
+function cyl(parent,rt,rb,h,segments,mat,pos,rot)...
+function addEdges(mesh,color=...,opacity) perhaps not all.
+Text canvas:
+function textTexture(lines, opts={}) { canvas 1024x512; ctx.clear; fill styles; ctx.fillStyle...; font; wrap? I supply lines array. texture.colorSpace=SRGBColorSpace; anisotropy=renderer.capabilities.getMaxAnisotropy() perhaps renderer defined. }
+function textPlane(parent,textLines,w,h,pos,rot, options) { mesh BasicMaterial map transparent true, toneMapped false? MeshBasicMaterial so readable. polygonOffset? }
+For labels on horizontal top (CPU etc), plane default xy, rotate x=-pi/2 to lie xz. Plane's local -? Use rotation [-Math.PI/2,0,0]. For front vertical, no rotation.
+Sprite label: canvas 1024x256, draw translucent rounded rect and text. SpriteMaterial depthTest=true? Always visible perhaps. scale (4.4,1.1,1), position y=-1.4. On small objects, label may be larger. HTML caption enough. Could add item.label sprite only at y=-1.25 and opacity 0.9. This is generated.
+Rounded rect canvas function.
+
+Factories detail:
+
+createMotherboard():
+group
+PCB rbox(5.3,.12,3.6) at y=0 mat pcb.
+Edges line.
+7 PCIe slots: for i=0..6: rbox(3.8,.12,.11,[0,.12,-1.25+i*.24],dark); add small gold pins boxes? One gold strip.
+Socket rbox(.95,.12,.95,[-1.4,.15,-.55],metalDark), inner 0.72 etc. lever small.
+VRM heatsinks around CPU: rbox(1.3,.28,.25,[-1.4,.25,-1.15],heatsink), etc with fins.
+RAM slots: 8 at x=-0.45+i*.27? Each slot rbox(.09,.12,1.0,[x,.14,.55],dark). Note module width 0.16.
+M.2 heatsinks at x -1.8,-1.2,-0.6 z=1.15 perhaps rbox(.48,.08,1.15).
+Power connectors at right x=2.35 etc.
+Screw holes at corners small cylinders.
+Return group. Board installed final y=0.4. Children top at 0.3. CPU final y=0.62 etc.
+createCPU(): group substrate rbox(.82,.08,.82) gold/dark, IHS rbox(.72,.12,.72,,silver) y=0.08. Text plane 0.62,.62 horizontal y=0.146. Tiny triangle. Group centered.
+createRAM(): module group: PCB rbox(.11,.72,.92) at y=0, black; two heat spreader plates at x±.065? Since module thin in x, spreaders width 0.04, height 0.68, depth 0.96. Gold contacts bottom perhaps rbox(.12,.08,.78,[0,-.39,0],gold). Top small rgb? Add line. module vertical.
+createRAMSetShowcase(): 8 modules spaced 0.45? Total 3.15, good. group children x=(i-3.5)*.42, rotate y small. Base y positions.
+Installed RAM each createRAM scale 0.85? final x=-0.45+i*.27 yields modules close, height 0.72, y=0.88. top 1.24. good.
+createGPU(): group main PCB rbox(1.05,.85,.07,[0,0,0],pcb) vertical; shroud rbox(1.08,.78,.42,[0,.02,.12],darkMetal); end plate rbox(1.08,.9,.05,[0,0,-.18],silver); blower fan at [0,0,.37] createFan(radius 0.31, depth?) createFan builds ring torus 0.34 etc and rotor, group scale. Add label plane on shroud vertical at z=0.336? Blower occupies center. Put text on side plane x? Perhaps label on top strip. Use text texture on plane 0.9,.22 at [0,.48,.34]? But fan center. Simpler shroud with fan at y=-0.12, label plane 0.9,.18 at y=0.42,z=0.34. Add green LED strip. Gold PCIe connector at bottom y=-0.48. Power connector at x=0.35,y=0.45,z=-0.1.
+createFan(radius=.38, industrial=true, rotorRegistry=true):
+frame: TorusGeometry(radius, 0.035,6,32) at z=0, plus outer rounded box? Fan square frame use rbox(radius*2.3,.? )? Torus ring plus 4 corners. Better group:
+frame rbox(2.2r,2.2r,.08, [0,0,-.04], fanFrame) but solid square would block blades; use four boxes around edges. Torus ring dark.
+rotor group at z=0.03: hub cylinder radius .12r? Cylinder default y; rotate x=pi/2 to axis z. 7 blades: rbox(r*.65,r*.18,.025) positioned radial x=cos(a)*r*.42,y=sin(a)*r*.42, rotate z=a + .4. Blade shape. rotor rotates z.
+Add central cap cylinder.
+Return group with userData.rotor = rotor. Register global arrays depending installed. For showcase, rotors can spin slowly even preboot? Presentation fans spin for showcase. If same rotor registry, update only powered. Could traverse and spin showcase separately. Simpler createFan(registry=null) if registry push rotor. Showcase call no registry, set userData.rotor and animate via showcase traversal? In updateShowcase, group.traverse o=>if o.userData.isRotor o.rotation.z=...; but rotor groups have userData. For installed, push.
+createRadiator(): group rbox(3.25,.85,.18) at origin, fin lines 20 vertical? Add tubes. 3 fans attached at x=-1.05,0,1.05 z=0.18 with radius 0.36, registry optional. Radiator group installed at (0,1.55,1.75), fans front z=0.18 (world 1.93). Additional intake fans at y=0.55, x same, z=1.9. Rear exhaust at (0,1.35,-2.05), rotation y=pi? Blades visible either.
+Radiator showcase with fans at z=0.18. Pump separate createPump(): base cylinder radius 0.32 height 0.18 axis y default good, top cap, torus ring rotate x=pi/2? Torus default xy plane, to horizontal xz rotate x=pi/2. LED material.
+createPSU(): rbox(1.35,.78,1.55) silver/dark. Fan grille on top? PSU fan facing top y, cylinder horizontal? Add torus rotate x=pi/2 at y=0.4. Text plane on side vertical at z=0.78. Modular connectors at rear.
+createSSD(label,accent): rbox(.43,.05,.95) dark PCB, chips, gold contacts, text plane horizontal 0.36,.55 at y=0.04 rotate -pi/2. Canvas text perhaps 512x1024? Use wide plane? M.2 narrow. Use textPlane .38,.7 with lines brand etc. Font adjust. Showcase scale 2? If group small, showcase root scale could be 2.0 for storage. Item scale property.
+createHub(): rbox(.85,.16,.55), 8 small ports, label. Showcase two hubs at x±.6 scale 1.6.
+createFansShowcase(): 7 fans arranged x -2.4.. etc, scale 0.9. 6 F12 top two rows? group positions: 6 at x=-1.5,0,1.5 y=0.6 and -0.6? rear at (0,-1.7) scale 1.15. Caption. Showcase radius 6.
+createStorageShowcase(): three SSDs at x=-1.2,0,1.2, scale 1.8 each? createSSD group then scale 1.6. Add text sprites? caption.
+createCoolingShowcase(): radiator at (-.6,0,0), pump at (1.8,.2,.5) scale 1.2, tubes perhaps.
+createGPUsShowcase(): four GPUs at x=-1.8,-.6,.6,1.8, scale 0.9.
+createHubsShowcase etc.
+Chassis showcase createChassis(true) perhaps returns with lid. Scale 0.9.
+Installed chassis userData.lid. createChassis includes logo materials registered? LED materials only installed? Pass `register=false`.
+Materials shared LED: `const powerMaterials=[]; const fanRotors=[]; const gpuRotors...` createFan registers if registry argument. For showcase no.
+createChassis(registry=false) front LED strips material `ledCyan` shared global. If showcase and assembly share, boot affects both but showcase hidden. okay. `powerMats` includes standard materials once. Create function powerMaterial(...).
+Power on update: `ledCyan.emissiveIntensity = ...`, `ledGreen`, `ledBlue`, pump etc. Materials initial emissiveIntensity=.05. At boot p=smoothstep(100,103,t), pulse; after 108 steady 2+sin. Fan spin speed: if t<100 0; else rpm = smoothstep(100,104,t)* (12+...) ; rotor.rotation.z -= dt*speed? For front fan rotor axis z. GPU rotors same.
+At showcase, rotate fan rotors separately at 2 rad/sec.
+
+Install helper:
+const installStates = [];
+function registerInstall(object,start,duration,from=[0,4,0],spin=0.4) { object.userData.install = {... finalPos:object.position.clone(), finalRot:object.rotation.clone(), finalScale:object.scale.clone()}; server.add(object) perhaps already. }
+At update:
+function updateInstall(o,t) {
+const ins=o.userData.install;
+if !ins return;
+if t<ins.start {o.visible=false; return;}
+o.visible=true;
+let p=clamp((t-ins.start)/ins.duration); let e=easeInOutCubic(p);
+o.position.copy(final).add(from vector*(1-e)); perhaps arc x sin.
+o.rotation.set(finalRot.x, finalRot.y+(1-e)*spin, finalRot.z+(1-e)*(.2));
+const s=finalScale*(.85+.15*e); o.scale.set(s.x,...)? finalScale may non-1. Use `o.scale.copy(ins.finalScale).multiplyScalar(.85+.15*e)`.
+if p>=1 exact.
+}
+For RAM/GPU drop, `from=[0,4,0]`.
+Motherboard start 47, duration 3.2.
+CPU start 52, duration 2.3.
+RAM each start 57+i*.48,dur 1.2 (last 60.36+1.2=61.56, leaves).
+SSD start 63+i*.8,dur 1.4.
+Radiator start 68.2,dur 2.5 from [0,1,5]; pump start 71.3,dur 2 from [0,3,0]; tubes visible 72.8.
+Additional fans start 75+i*.45 dur .9 from [0,0,3]; rear start 76.5; hubs 77.2 etc.
+PSU 79.2 dur 2.2 from [3,1,0].
+GPU 83+i*1.55 dur 1.35 from [0,4,0], last 87.65+1.35=89, leaves to 91.
+Cables each 91+i*.55 visible.
+Lid open: at t 42-46:
+lid visible always. if t<42? server hidden before. At t=42 p=0 closed; p 42-46 e; lid.position.set(-3*e,2.5+2.2*e,0); lid.rotation.z=.12*e; lid.rotation.y=-.25*e. At 46-96 open. At 96-99.5 q e: from open to closed. Use `lid.position.set(-3*(1-q),2.5+2.2*(1-q),0)`, rotation similarly. At t>=99.5 closed pos y=2.5. During presentation separate chassis not affected.
+At assembly t=42 server visible and chassis closed; parts hidden until install. Chassis base visible. Showcase hidden.
+At t<42 showcase root visible, server false. At t>=42 server true, showcase false. At t=42 exact.
+When t resets to 0, power mats reset.
+
+The chassis base front panel perhaps has screws/lid etc. server rotates at final. Camera target stays 0.
+
+Captions:
+function setCaption(kicker,title,body) with exact. Compare key. `caption.classList...` use animate.
+At intro set `caption` perhaps title CEREBRO etc. At presentation item update. At assembly intervals:
+42 "ASSEMBLY 01 / 10" title "SilverStone RM52 — open chassis" body "Top cover removed..."
+47 title "ASUS Pro WS WRX90E-SAGE SE" body "EEB mainboard lowered onto standoffs · socket sTR5 · 7 × PCIe 5.0 x16"
+52 CPU exact.
+57 Memory exact.
+63 Storage title with all three exact names? Caption title "Samsung 990 PRO 1 TB · Samsung 990 2 TB · Crucial T705 4 TB PCIe 5.0" body "Three M.2 NVMe SSDs..."
+68 cooling exact.
+75 fans exact names and hubs perhaps body.
+79 PSU exact.
+83 GPUs exact.
+91 cables.
+96 lid.
+100 boot title "Cerebro · power on" body dynamic perhaps diagnostics separate.
+108 hide caption? finalCard visible.
+Each part presentation exact names:
+1 title "SilverStone RM52" body "5U rackmount server case"
+2 "ASUS Pro WS WRX90E-SAGE SE" body "EEB · socket sTR5 · 7 PCIe 5.0 x16 slots"
+3 "AMD Ryzen Threadripper PRO 9965WX" body "24 cores / 48 threads"
+4 "8× 32 GB DDR5-5600 ECC RDIMM" body "256 GB · all 8 memory channels populated"
+5 "4× NVIDIA RTX PRO 6000 Blackwell Max-Q" body "96 GB each · 384 GB VRAM total · dual-slot blower cards · mounted side by side"
+6 "SilverStone XE360-TR5" body "360 mm AIO liquid cooler · front-mounted radiator · CPU pump block"
+7 "Seasonic PRIME PX-2200" body "2200 W power supply"
+8 title perhaps "Samsung 990 PRO 1 TB · Samsung 990 2 TB · Crucial T705 4 TB PCIe 5.0" body "System · storage · PCIe 5.0 models · three M.2 NVMe SSDs"
+9 "6× Noctua NF-F12 industrialPPC-3000 PWM" body "Front intake · plus 1× Noctua NF-A14 industrialPPC-3000 PWM rear exhaust"
+10 "2× Arctic Case Fan Hub" body "PWM fan distribution"
+All exact names appear. For item 8 title long, CSS fit. kicker 08/10 STORAGE.
+Presentation item descriptions short.
+
+HTML labels in 3D via sprite could duplicate title but sprite text may be long. Use short sprite label `item.short`. HTML caption is key.
+
+HUD:
+top left logo icon hex? CSS.
+top center phase.
+top right buttons.
+left vertical timeline? #chapterList with phases and active. Could add to polish:
+<nav id="chapters"><div data-phase...>01 PRESENTATION ...</nav> not necessary.
+Bottom caption max width 680. Final card centered with glassmorphism.
+Letterbox bars top and bottom 24px? Start overlay. CSS `#barTop`, `#barBottom` height 28px, but HUD at top. Cinematic bars perhaps 3vh. On final title.
+Film grain generated via CSS? No external image. Could use pseudo-element with repeating-radial? Not needed. Vignette CSS radial-gradient pointer-events none.
+Progress bottom 0? `#timeline` fixed bottom:24px left:50% width:min(600px,50vw), line. Caption bottom:64px. On small screen adapt.
+
+Start overlay design: dark transparent full, center; button big circular? Title CEREBRO, subtitle "ANATOMY OF AN AI SERVER", spec chips. Button `CLICK TO START` with play icon. Clear. Loading module may take time; button initially "LOADING…" disabled then enable after init. Since script module executes after imports loaded. Set disabled false at end. If CDN fails no overlay? fine.
+Audio note.
+
+Ensure current Chrome file:// importmap CDN works. Import maps with https URLs. three CDN `https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js`; addons path. Use version 0.170.0. RoomEnvironment path. Opening local file can import https fine. No cross-origin assets.
+No audio until click. Mute button initial. Start overlay click only button; user said clear start overlay ("Click to start"). Good.
+
+Replay button event doesn't propagate to orbit? UI pointer events auto.
+
+Animation loop time and audio triggers. `let started=false,startStamp=0,currentT=0,lastFrame=performance.now(); let endStamp=0;`
+function replay() { started=true; startStamp=performance.now(); sound.reset(); triggered.clear(); captionKey=''; finalCard...; lastUser=0; cameraAutoInitialized=false? If camera jumps to desired smoothly from current. Fine. }
+At start button: sound.init(); sound.ctx.resume(); replay(); overlay class hidden. `replayBtn.disabled=false`.
+At animate:
+const now=performance.now(); dt=Math.min((now-lastFrame)/1000,.05); lastFrame=now;
+if(started){ raw=(now-startStamp)/1000; t=Math.min(raw,END); updateFilm(t,raw,dt); sound.update(t,raw); } else { updateIdle(now/1000); }
+update rotors using raw if powered.
+composer.render().
+At t=end, updateFilm(END,raw,dt), caption final. server rotation uses raw-FINAL. fan speed raw.
+Progress uses t/END.
+Time display format raw? cap END.
+At final `server.rotation.y = t>=FINAL ? (raw-FINAL)*0.07 : 0` but if t reaches END, raw continues. At t between 108 and 116 rotate `(raw-108)*.05`. Requirement then finished keeps slowly rotating; can start at 108. At t>=116 continues. Camera orbit also.
+Potential server rotation at final affects lid etc no issue.
+At replay server rotation reset.
+
+Update show items:
+`showcase.visible = t<42;` But before start idle custom. In updateFilm t<3 no items. Pedestal visible.
+At t 0-3 perhaps intro with no item; cinematic camera around empty pedestal weird. Could show chassis ghost? At t 0-3 show `introCase` (showcase chassis) at low scale? Start title overlay captions. Better show all parts as silhouettes? Not necessary. Intro camera on Cerebro logo hologram. Add `introGroup` visible t<3: wireframe chassis? Use createChassis showcase at scale 0.8 and material opacity? Could simply show item[0] at t 0 with scale 0.8 but its presentation starts at 3. At t<3 show case slowly rotating, caption intro. At t=3 it resets scale. Fine. `item0.group.visible = t<3 || (t>=3&&t<7)` but update separately. At intro scale 0.8, rotation. At t>=3 set.
+At t<3 showcaseRoot visible. camera generic intro wide.
+At t 3-42 show items.
+
+Showcase item base scales: item.scale property e.g. chassis 0.85, board 0.85, cpu 1.8, ram 1, gpu 0.9, cooling 0.85, psu 1.4, storage 1.5? createStorage includes 3 SSDs scaled 1.8 individually; overall 0.9. fans 0.9, hubs 1.2.
+Set group scale scalar `s = item.scale*enter*(exit...)`; for intro.
+Position y=1.5+ sin*...; for chassis perhaps y=1.4. group rotation x=0.08 etc.
+At transition exit scale to 0 over .35. At start next enters. Camera cuts.
+
+Showcase sprite label: Add at [0,-1.25,0] to group, but group rotates with object; sprite always faces camera. For CPU scaled 1.8, label scale? It scales too. Fine. `makeLabelSprite(short, sub)` scale 3.4,.85. Could clutter. Use label at y=-1.15. Chassis height 2.5 so bottom -1.25, label at -1.6. item.labelY. Set.
+For storage small group label y=-1.0.
+All groups centered.
+
+Lighting floor and rings. Add dust particles Points generated random positions, subtle rotation. No external assets. 400 points in sphere, PointsMaterial color 0x6c8db5 size 0.015 opacity 0.35. Cinematic.
+Add backdrop vertical rings? `TorusGeometry(7,.015)` at y=3,z=-5 etc emissive. Not needed.
+
+HUD diagnostics:
+`<div id="bootPanel"><div>CEREBRO DIAGNOSTICS</div><ul>...`
+At t>=100 show; lines:
+line1 active at 100.5 "UEFI · sTR5 initialization"
+line2 at 102 "256 GB ECC RDIMM · 8/8 channels"
+line3 at 103.5 "4× RTX PRO 6000 · 384 GB VRAM"
+line4 at 105 "3× NVMe online · XE360-TR5 pump sync"
+line5 at 106.5 "All systems nominal"
+Set class done based t. At t>=108 hide? Final card can include diagnostics fade. Hide at 108.
+Final title card at t>=108 with exact text. It may obscure view. Place top 16% center, server visible below. Title card semitransparent. `Cerebro` large and spec line exact. Requirement a final title card `"Cerebro — 4× RTX PRO 6000 · 384 GB VRAM · 256 GB RAM"`. Use one h1 text exactly? Could have `<h1>Cerebro</h1><div>4× ...</div>` but textual content not exact single string. Better `<div class="final-title">Cerebro <span>—</span> 4× RTX PRO 6000 · 384 GB VRAM · 256 GB RAM</div>` exact. Style 26px. At end, remains.
+
+Camera shot final target y=0.1. Server root case bottom -1.15 top 1.35. Camera positions height relative world. Presentation target y=1.3. Assembly desired positions y 3-8.
+`const camKeys = [...]` each [time,pos,target].
+At t 0 intro pos [8,5,10], target [0,1.2,0].
+At 3 [7,4,8], at 7 [6,6,7], etc. For part closeups, radii.
+At 42 [8,6,10], target [0,.2,0].
+47 [6,8,7].
+52 [-4,4,4] close CPU but target should [-1.2,.3,-.5]? Camera key target arrays can vary:
+52 target [-1.2,.3,-.4], pos [-3.5,3.8,3.5].
+57 target [.4,.4,.5], pos [3.5,4.5,4.5].
+63 target [-1,.2,1], pos [-3,3.5,4].
+68 target [0,.4,1.5], pos [6,3.5,8].
+75 target [0,.3,1.6], pos [5,2.8,7].
+79 target [1.7,.2,1], pos [5,3.4,5].
+83 target [0,.5,-1], pos [-6,4,5].
+91 target [0,.5,0], pos [6,7,7].
+96 target [0,.2,0], pos [8,5,9].
+100 target [0,.1,1.4], pos [7,3.2,10].
+108 target [0,.1,0], pos [8,4,11].
+At t>=108 auto orbit desired `[sin(a)*r, 3.4+sin(raw*.17)*.4, cos(a)*r]`, a=raw*.09+0.7? At t=108 need match camera key pos [8,4,11] radius 13.4 angle 0.63. Set a=.63+(raw-108)*.07, radius 12.5, y=3.8. Continuous enough. Server rotates 0.05. At t>=END camera continues orbit.
+For t<108 find keys and interpolate. Use smoothstep local but camera keys every segment; speed continuous not necessary.
+For presentation item-specific orbit: generic camera keys already. Could add small orbital motion based on local segment? `desired.pos` plus sin? Key interpolation enough.
+Add subtle camera breathing: desired y += sin(raw*.7)*.04. Not when close? okay.
+Auto camera lerp factor if t cut could smooth. `if (!cameraInitialized || t<dt) camera.position.copy(desired); else camera.position.lerp(desired, 1-Math.exp(-dt*3.2));`
+OrbitControls target similar. At t=42 target changes from showcase to server.
+When user free orbit, controls.update. HUD mode text update.
+
+`controls.addEventListener('start',...)` also start event perhaps on mouse down even if UI? renderer canvas only.
+Auto camera resumes after 4500ms. `lastInteraction = performance.now();` on end. On wheel start/end perhaps last.
+Double-click to toggle auto? Not needed.
+
+Sound triggers exact:
+In updateFilm after captions:
+if(t>=3) sound.once('p0',()=>sound.part()) etc. But if replay and tab jump t> multiple events, only current? Loop all presentation items and once if t>=start. sound.once uses Set.
+At start t=0 sound.once('intro',()=>sound.whoosh...).
+Assembly loop triggers.
+At t>=100 boot. At t>=108 final chime.
+`Sound.once(id,fn){if(!this.triggered.has(id)){...}}` triggered external set? Put sound.flags. reset clears.
+Screw sounds scheduled at trigger time.
+Audio `tone` start times:
+```
+tone(freq,dur,type='sine',vol=.1,delay=0,endFreq=0) {
+ const t=ctx.currentTime+delay;
+ osc.frequency.setValueAtTime(freq,t);
+ if(endFreq) exponentialRamp...
+ gain.gain.setValueAtTime(.0001,t);
+ gain.gain.exponentialRampToValueAtTime(vol,t+.01);
+ gain.gain.exponentialRampToValueAtTime(.0001,t+dur);
+ osc.start(t); osc.stop(t+dur+.03);
+}
+```
+Noise similar.
+`clunk(){tone(90,.18,'sine',.25,0,45); noise(.08,.18,500)}`
+`servo(){noise(.35,.05,900); tone(180,.3,'sawtooth',.025,0,90)}`
+`part(){whoosh(); tone(440,.12,...); tone(660,.15,...delay .08)}`
+`screw(){ for ... }`
+`boot(){ tone(55,1.2,'sine',.25,0,110); [220,277.18,329.63,440].forEach...; noise(1,.08,200); }`
+Fan hum gain target at boot. Master 0.7. Noise buffer generated random; subtle.
+Music scheduling in update:
+if ctx.state running and raw<108 and ctx.currentTime>=nextNote: tone chord frequencies low volume .012; nextNote=...; Use tones 110,164.81 etc every 2.4 sec. Avoid when muted still scheduling but okay. At final pad.
+On reset nextNote=ctx.currentTime.
+Sound.reset flags clear, fanGain target 0, nextNote.
+Mute toggle: `muted=!muted; if(master) master.gain.setTargetAtTime(muted?0:.7,...)`; button text `SOUND OFF`/`SOUND ON`; aria.
+Audio status icon.
+
+Fan spin:
+At update t raw:
+let targetSpeed = t<100?0: 4+18*smoothstep(100,104,t); At final continuous. For each rotor `rotation.z -= dt*targetSpeed` but rotor initial blade positions and group. GPU rotors also same array? `installedRotors` all. Showcase rotors spin if visible at dt*2.
+Pump ring emissive.
+LED update if t<100 set 0.05; else bootPulse. `const p=clamp((t-100)/2); const flicker = ...`; set emissiveIntensity .1+p*2.4 etc. Front logo material MeshBasic always visible; can set color.
+Power LED point light intensity p*30? `caseLight = new PointLight(0x55ccff,0,5); caseLight.position... server.add`. Update.
+Fans spin sound. At t>=100 `sound.setPower(raw)` in sound.update.
+At replay powerMats reset via update t=0.
+
+Text planes materials may be affected by tone mapping; MeshBasicMaterial({map,transparent:true,toneMapped:false}) good. For canvas texture on labels.
+`makeLabel` fill text white and cyan. SpriteMaterial toneMapped false? SpriteMaterial has toneMapped property via Material. set.
+Canvas rounded rect helper.
+
+No need actual HTML escaping special × etc. Use UTF-8.
+
+Potential technical issue with `RoundedBoxGeometry` radius parameter 0: use Math.max(.001,...). Utility clamp. Many unique geometries could be heavy but fine (<500).
+Shadows on text planes no.
+Renderer alpha false.
+
+Materials sharing and fade: no fade installed except cables. Showcase scale transitions no opacity.
+Cables: create each group material clones transparent true opacity 0. Set visible start. `mat.opacity=easeInOutCubic(p)`. At final 1. Pulse mesh visible t>=100. Cable group position default 0. Add connector boxes at endpoints. Curves coordinates inside server root. createCable(points,matColor). TubeGeometry. For data pulse, small sphere 0.045 MeshBasicMaterial green. At t>=100 update along curve.
+Cables list start 91, 91.7 etc. Caption 91-96.
+At t<start group visible false. At t>=96 all visible. On server rotation pulses positions local.
+
+Assembly screws animation: create board screw refs? Can just rotate standoff meshes? Not necessary but screw sounds. CPU socket lever animate: board userData.lever perhaps. createMotherboard return group.userData.lever = lever. At t 52-54 lever rotation z? Lever box at socket side. Animate `lever.rotation.z = -0.8*(1-smoothstep(53,54.5,t))` etc. But board group may be hidden until 47. Fine.
+RAM LEDs.
+Lid screws? no.
+
+Case closing at 96, caption. At t=99.4 sound clunk once at 99.1.
+
+Title "CEREBRO" front text. Canvas texture 1024x256. Front plane width 2.5 height .5 at [0,1.55,2.465]. Additional small spec plane.
+Rack ears holes: Torus? Cylinders black circles on front. 6.
+Vents slats: 24 thin boxes at rear and front. Front transparent enough.
+Case side panels: Add left side panel as rbox(.08,2.2,4.5,[-3.2,1.2,0],silver) would block internal view from left. Better side panel removed with lid? Real open chassis top only, side walls remain. Camera above sees. Side panel at x=-3.2 can block low camera but okay. Use material silver dark and opacity 0.65? Accurate case. Add right side x=3.2 low? GPUs near edges. Keep side walls with `transparent=true, opacity=.55, depthWrite=true` might look ghostly. Better solid but dark silver, scene still visible from top. Camera shots from y 3+ see. Front fan view fine. Use side walls only lower 0.4 and vertical corner posts, implying cutaway. But "real AI server being assembled" plausible. Top lid open and no side panels? RM52 actual chassis has side panels perhaps removable with top. Could lid include top+side? I can call top cover. Visual stylized accepted. Add side panels with transparency 0.28 during assembly? Showcase closed opaque. createChassis(showcase): if showcase, side material solid; else side rails and back. Good.
+
+Part showcase mainboard and components rotate. At t<42 server hidden so case installed not visible. Great.
+
+I'll ensure presentation each part appears one after another with labels. Yes.
+
+I'll respond only with complete HTML, no explanation. I'll write substantial code carefully.
+
+I'll outline JS:
+
+imports
+DOM
+renderer/scene/camera/controls/composer
+materials
+utility
+text functions
+factories
+build environment
+showcase array
+server assembly
+install registration
+cables
+camera keys
+sound
+timeline captions and update
+events
+animate
+
+Order sound class can be before use.
+
+Materials:
+```
+const MAT = {
+ silver: new MeshStandardMaterial({color:0x9aa3ad,metalness:.85,roughness:.28}),
+ ...
+}
+```
+PCB etc.
+Power materials:
+```
+const leds={
+ cyan: new MeshStandardMaterial({color:0x8beaff, emissive:0x22bbff, emissiveIntensity:.05}),
+ ...
+}
+```
+TextPlane front uses MeshBasic.
+
+Utility rbox uses `new RoundedBoxGeometry(w,h,d,3,Math.min(r,w/2,h/2,d/2)*.9)`; if r=0 use BoxGeometry to reduce. Set cast/receive.
+Cyl function signature.
+
+Text texture:
+```
+function makeTexture(lines,w=1024,h=512,style={}) {
+ const c=document.createElement('canvas');...
+ ctx.font=...
+ lines can string or {text,size,color,font,y}
+ ...
+}
+function labelPlane(parent,lines,w,h,pos,rot=[0,0,0],opts={}) {
+ const tex=...
+ const mat=new MeshBasicMaterial...
+ const m=new Mesh(new PlaneGeometry(w,h),mat)
+...
+}
+```
+Canvas fit text: For each line set font size based on opts sizes. If long text on GPU label, use separate. `lines` array of objects. Simpler:
+```
+function textTexture(lines, width=1024,height=512,{sizes=[...],colors...}={}) 
+lines.forEach((line,i)=> {fontSize=sizes[i]||...; ctx.fillText(line, width/2, y)})
+```
+y positions evenly spaced around center. For single line center.
+`ctx.textAlign='center'; ctx.textBaseline='middle';`
+`line.shadow...`.
+Sprite label uses separate canvas and draws rounded rectangle.
+
+Factories:
+createChassis(isShowcase=false):
+```
+const g=new Group();
+rbox bottom...
+const sideMat = isShowcase?MAT.silver:MAT.caseSide
+if isShowcase add side panels else add side panels? We'll add side panels both, but assembly side material transparent .22.
+const lid = rbox(...); lid.position.y=2.5; g.add(lid); g.userData.lid=lid;
+...
+return g
+```
+If side panel transparent in assembly, set opacity 0.35, at final still transparent could look xray. Could update side materials at finale? Use `g.userData.sidePanels`; update opacity from 0.22 to 0.85 when lid closes? But material shared? clone per chassis. At t 96-100 set opacity .25+.65*q. Showcase separate. Good.
+Lid material for assembly standard silver. During open visible.
+Front panel transparency? Use dark metal solid with cutout impossible; fans behind obscured. Make front panel material transparent opacity 0.45 always; at final 0.75. Real mesh. Add grille bars.
+Front text plane visible.
+Fan mounts etc.
+Power LED materials on front.
+Screws cylinders orientation x? Rack ear screws facing z, cylinder default axis y; rotate x=pi/2.
+
+createMotherboard etc.
+
+Showcase item labels short:
+```
+const showcaseItems=[
+ {start:3,end:7, group:createChassis(true), scale:.85, title..., short:'SILVERSTONE RM52', sub:'5U RACKMOUNT'},
+ ...
+]
+```
+Set label sprite to group after scale? Add label as child with position; scale applies. Fine.
+`showcaseRoot.add(group)`.
+Intro uses items[0].group conflict at t<3 and t 3. At t<3 set visible, at t>=3 loop overrides.
+At t<3 group scale .78 etc. At t>=3 set item0 age etc.
+`showcaseRoot.visible` and `pedestal.visible`.
+Pedestal separate `showcaseStage` includes pedestal and rings. At server assembly hide stage. Dust always.
+
+Server:
+```
+const server=new Group(); server.position.y=-1.15; scene.add(server);
+const chassis=createChassis(false); server.add(chassis);
+...
+```
+At t<42 server.visible=false.
+Register board etc. Note chassis not install.
+Motherboard final position (0,.38,-.2). Add screws at local? separate.
+CPU etc.
+AIO tubes group server coordinates, created using local points.
+RAM module final scale perhaps 0.85. createRAM group scale 1.
+GPU scale? createGPU width 1.08, positions spacing 1.3, good.
+PSU.
+Hubs positions (2.45,.48,.2) etc perhaps inside right wall.
+Rear fan.
+Front additional fans.
+Radiator create includes 3 fans; fan registry push. createRadiator(registry) creates fans and registers.
+`createFan` returns group, rotor. registry push rotor. It also sets rotor userData.showcaseRotor? no.
+Installed rotors speed all.
+Showcase fans spin: in updateShowcase `g.traverse(o=>{if(o.userData.fanRotor) o.rotation.z -= dt*2})`; set rotor.userData.fanRotor=true. But installed rotor also true, traverse only showcase.
+GPU createFan registry if provided. Showcase GPU fans spin too via traverse.
+createPump LEDs.
+
+Radiator tubes: createAIO Tube group separately at t 72.5 visible, not install scaling. `tubeGroup.visible` based t. Materials opaque.
+Pump final pos(-1.45,.83,-.55) with base height 0.18, CPU top around 0.7. Board y=0.38, CPU group pos y=0.58, IHS top 0.78, pump pos y=0.88 perhaps. Set pump y=0.91. Tube starts radiator top? points [0,1.5,1.65],[0,2.0,1.0],[-1.0,1.8,.4],[-1.45,1.0,-.55]. Good.
+
+RAM positions y=0.95, board 0.38 + slot 0.14 + module half 0.36 = 0.88. Set y=0.91.
+GPU y=1.28, bottom -0.48 => 0.8, above board 0.5 good.
+PSU y=0.83 bottom 0.44.
+SSD y=0.55 flat.
+
+Standoff screws: small cylinders at board corners y=0.28? Board final 0.38. Add to server with board install? Could include in motherboard group at y=-0.1. Fine.
+
+Install animation finalScale: if group scale set 0.85, finalScale clone. `registerInstall` after setting scale.
+For SSDs create group scale 1.2? final perhaps 1.1. Showcase scale separate.
+
+Cables material opacity:
+```
+function updateCable(c,t) {
+ p=...
+ c.group.visible=p>0;
+ c.mats.forEach(m=>m.opacity=p);
+ c.pulse.visible=t>=100;
+ if ... c.pulse.position.copy(c.curve.getPoint(...))
+}
+```
+Pulse material shared? MeshBasic.
+Cable points and connectors. Add connector rbox at endpoints axis no orientation perhaps.
+
+Update install uses `userData.finalPosition` etc. For tube group no.
+At t<42 installed objects hidden due server. At t>=42 update. At t=42 board etc hidden. Chassis visible.
+Lid animation q. sideMats opacity.
+At final server rotate. Note if server rotates, camera orbit plus root. Good.
+
+Update captions with exact title. `captionTitle` long text CSS 24px. Use `caption.animate` if available.
+At t>=108 `caption.style.opacity=0`, final visible. At t<108 caption visible. Start overlay hides.
+
+Phase label:
+if t<3 "PROLOGUE"; t<42 "PART PRESENTATION"; t<96 "ASSEMBLY"; t<100 "CLOSURE"; t<108 "BOOT SEQUENCE"; else "SYSTEM ONLINE".
+`phaseIndex` perhaps.
+Progress markers CSS background gradient? Set width.
+Time display.
+
+BootPanel update t 100-108, add visible. `lines.forEach` class.
+At t>=108 finalCard visible. Replay button class ready perhaps always.
+
+Idle before start:
+showcaseRoot visible, server false, stage visible, item0 visible at intro position; other items false.
+Set camera auto intro based now. `updateCamera` desired intro orbit. No captions? HTML caption behind overlay perhaps hidden with `caption.style.opacity=0` until start. Start overlay.
+renderer render.
+
+Start overlay loading enable. On click:
+```
+startBtn.addEventListener('click', async()=>{
+ startBtn.disabled=true;
+ await sound.init();
+ overlay.classList.add('hidden');
+ setTimeout(()=>overlay.style.display='none',800);
+ replay();
+});
+```
+sound.init async resume. `init()` not async? returns ctx.resume.
+If audio mute toggled before init, set.
+Replay button click `sound.initIfNeeded?` Audio already; `sound.ctx.resume(); replay();`.
+Mute click if no init toggles.
+Prevent replay button hidden? Always top, disabled before start. CSS.
+Start overlay button text.
+At final replay button glow.
+
+Audio class uses noise buffer created in init. `this.noiseBuffer`.
+`noise(dur,vol,freq,delay=0)` uses BufferSource with same 2s buffer; stop. playback perhaps.
+Filter type bandpass Q .7. Gain envelope. For boot whoosh low freq.
+`fanGain` etc.
+Music schedule in update only if started and !muted? Even muted schedule irrelevant. `if(this.ctx.currentTime>this.nextNote){...}` at init nextNote=0 so immediate. Sound update t. Keep volume subtle.
+`reset` clears flags and fan gain; does not stop scheduled sounds from previous replay (they may ring briefly). Could maintain active sources and stop? Not necessary, replay click perhaps old boot tail. Better master? Could create sessionGain per replay and disconnect old? Complexity. Sound events short. Fine.
+Mute toggle initial text "SOUND ON".
+Audio label note.
+
+User may orbit at any time after start. controls enabled. UI overlay hidden pointer-events none. Mute/replay clickable.
+
+Performance: use bloom with OutputPass. `renderer.setPixelRatio(Math.min(devicePixelRatio,1.75))`.
+Shadow map perhaps all meshes cast. Fine.
+
+No external images/audio. Good.
+
+I'll compose code with exact names. Should avoid JS errors:
+- Import `OutputPass` exists in three 0.170.0.
+- RoomEnvironment constructor and `pmrem.fromScene(new RoomEnvironment(), 0.04)`. In r170 RoomEnvironment import. `const environment=new RoomEnvironment(); const pmrem = new THREE.PMREMGenerator(renderer); scene.environment=pmrem.fromScene(environment,0.04).texture; environment.dispose(); pmrem.dispose();` RoomEnvironment has dispose? likely. Can skip dispose.
+- Canvas texture text with `×` supported.
+- RoundedBoxGeometry segments 2? constructor `(width, height, depth, segments, radius)`. Use 3.
+- `mesh.rotation.set(...rot)`.
+- `new THREE.CylinderGeometry(rt,rb,h,seg)` utility.
+- Torus rotation.
+- RingGeometry floor rotation x=-pi/2.
+- Sprite center.
+- textPlane rotation arrays.
+
+Materials for cables cloned from MeshStandardMaterial. TubeGeometry path.
+- `curve.getPoint(f)` returns Vector3.
+- pulse position copy.
+
+createTextSprite uses texture and SpriteMaterial; scale. `sprite.userData.isLabel=true`.
+- Canvas texture minFilter LinearFilter perhaps.
+
+Showcase item labels y positions. Add sprite with renderOrder.
+
+createFan blades: `rbox(rotor,[r*.72,r*.20,.025],[...],MAT.fanBlade,.02)` then rotation z. But rbox sets mesh position local and group. Good. Frame four boxes:
+rbox(g,[2.25*r,.12,.12],[0,1.06*r,-.04],MAT.fanFrame,.02) etc; left right.
+Torus radius r*.88? blades max radius .8r, ring at .9r.
+Hub cylinder rotate x=pi/2. `cyl(rotor,r*.18,r*.18,.08,24,MAT.fanHub,[0,0,.04],[Math.PI/2,0,0])`.
+rotor userData.fanRotor true.
+Return g.
+Fan installed at front, rotor spins around z.
+
+GPU label plane at z=.341; createFan at z=.38? Fan ring extends z .05. Shroud front z=.12+.21=.33. Blower group position z=.36. Label at y=.48 z=.34. Good.
+
+createRadiator fans positions z=.20, radiator depth .18 front .09, fan frame depth extends .12, okay.
+Radiator fins boxes at z=-.11? Fine.
+PSU fan top: createFan? If use full fan horizontal at y=.41 rotate x=-pi/2? createFan default xy plane normal z; to face top normal y, rotate x=-pi/2 (z axis -> y). position y=.4. Add grille. This rotor would registry and spin after power though PSU fan should. Good. But createFan square 0.5 radius perhaps fits PSU width 1.35. `fan.scale.setScalar(.55)` radius 0.38 => width .83. Add registry. createPSU(registry) optional.
+Showcase PSU fan rotates via traverse.
+Fans total front: radiator 3 plus additional 3 =6. Rear 1. Good.
+Fan captions mention exact.
+
+Motherboard PCIe slot 7. GPU 4 cards into slots 1,3,5,7? Could place at z positions -1.35,-0.9,-0.45,0? But GPU x positions side by side. Add caption "4 dual-slot cards seated into PCIe 5.0 x16 slots". Fine.
+
+Assembly plausible order: storage before AIO yes. Fans/hubs after AIO yes. PSU after fans, GPUs, cables. Good.
+
+Total 116 sec.
+
+Could add skip? Not requested, no.
+Replay restarts.
+Mute toggle.
+
+One potential issue: audio `setTargetAtTime` fanGain if ctx suspended? init resumes.
+Start click sound init then replay, first frame triggers intro.
+
+I'll write the response. Should be mindful length perhaps ~50k chars. Fine.
+
+Detailed camera keys target arrays:
+At t=3 chassis etc.
+getDesiredCamera(t,raw):
+if t<42:
+keys perhaps:
+0 [9,5.5,11] target [0,1.2,0]
+3 [7,4.2,8]
+7 [6,6,7]
+11 [3.2,2.8,4.2] target [0,1.3,0]
+15 [4.8,3.4,5]
+19 [7,4.2,7]
+24 [6,4.5,8]
+28 [4,3,5]
+31 [3.2,2.8,4]
+35 [5,3.4,5.5]
+39 [3.2,2.6,4]
+42 [8,6,10] target server...
+But key target changes at 42. Use separate arrays. For t<42 generic interpolate with target always [0,1.25,0], CPU closeup target [0,1.3,0].
+At t>=42 use assembly keys.
+
+`sampleKeys(keys,t)` keys objects `{t,p,l}`. Interpolate with smoothstep. At t>=108 orbit.
+At t<3 intro camera orbit based raw? Key interpolation static; add angle sway:
+if t<42 desired.p.x += Math.sin(raw*.25)*.3 etc. Fine.
+At t 108-END orbit formula and after.
+At t=END raw continues.
+When t resets but raw=0. camera initialized remains true and lerps from final to start over ~1s, cinematic. Could set cameraInitialized=false on replay for immediate. Do so.
+
+Server rotation at t>=FINAL uses raw. At t 108 exactly raw 108. At replay t 0 resets. If tab inactive raw leaps, fine.
+
+UpdateShowcase uses dt for rotor spin. Item group rotation set based age not dt. For fan rotor traverse subtract dt*2.5. At t<3 intro item0 rotates raw*.12. `showcaseRoot.rotation.y=0`.
+Item enter easeOutBack? `easeOutCubic`; scale can overshoot with `1+...` no need. Use `easeOutBack` for CPU etc:
+```
+function easeOutBack(x){const c=1.70158;return 1+...}
+```
+At age 0 scale 0.85? Use enter = easeOutCubic; scale = item.scale*(.6+.4*enter) * exit. Good.
+Exit over .35.
+
+Label sprite opacity? SpriteMaterial shared per item, scale transitions with group. fine.
+
+Intro caption set at t<3. At t>=108 final. CaptionKey update. At t=100 boot caption body perhaps static and bootPanel lines. At 104 caption update "Cerebro · all systems nominal"? Could update at 104 but boot panel enough. At 106 caption title "Cerebro · online" body "24 cores / 48 threads · 256 GB ECC · 384 GB VRAM · NVMe online". At 108 hide.
+
+Sound triggers loop:
+```
+showcaseItems.forEach((it,i)=>{ if(t>=it.start) sound.once('show'+i,()=>sound.part(i));});
+const cue=(id,time,fn)=>{if(t>=time)sound.once(id,fn);}
+```
+On replay flags clear.
+At t<3 intro cue.
+RAM etc.
+At t>=100 boot.
+At t>=108 chime.
+No sound before start because updateFilm only started.
+Sound update called after cues.
+
+`Sound.once` function name conflicts `once` method; fine.
+`trigger` external:
+```
+function cue(id,time,fn){ if(currentT>=time) sound.once(id,fn);}
+```
+Sound.once checks flags.
+
+Screw at board start 48.2 etc.
+GPU lock sound cue at start+1.0.
+Fan spin at boot.
+
+Caption HTML body uses middle dot.
+Final card exact punctuation hyphens. Use em dash `—`, multiplication `×`.
+Top title Cerebro.
+
+I'll ensure all exact part names:
+- Presentation title 9 includes `6× Noctua NF-F12 industrialPPC-3000 PWM`, body includes `1× Noctua NF-A14 industrialPPC-3000 PWM`.
+- Assembly caption same.
+- Part 10 `2× Arctic Case Fan Hub`.
+- GPU exact `NVIDIA RTX PRO 6000 Blackwell Max-Q`.
+- CPU exact.
+- Memory exact "8× 32 GB DDR5-5600 ECC RDIMM = 256 GB" in body or title. Use title exact full string perhaps.
+- Storage names exact.
+- AIO exact.
+- PSU exact.
+- Mainboard exact.
+Good.
+
+3D labels short may abbreviate but on-screen caption exact.
+
+One concern final title uses `4× RTX PRO 6000` not full Blackwell, matches requested exact.
+
+Diagnostics text.
+
+CSS for caption title long storage use font-size clamp. `#captionTitle` 24px, line-height.
+Start overlay spec chips.
+
+I'll proceed with code.

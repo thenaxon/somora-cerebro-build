@@ -1,0 +1,17 @@
+{
+  "model": "gemini-4-carbon",
+  "provider": "Google",
+  "engine": "agy",
+  "reasoning_effort": "high",
+  "cli_version": "1.5.29",
+  "started": "2026-12-11T13:24:39+01:00",
+  "ended": "2026-12-11T13:39:54+01:00",
+  "duration_s": 915.0,
+  "usage": {
+    "input_tokens": 6429,
+    "output_tokens": 94456,
+    "thinking_tokens": 40962,
+    "cache_read_tokens": 15448,
+    "total_tokens": 100885
+  }
+}

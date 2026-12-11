@@ -1,0 +1,18 @@
+{
+  "model": "claude-fable-5-2",
+  "provider": "Anthropic",
+  "engine": "Claude Code",
+  "reasoning_effort": "max",
+  "cli_version": "2.1.337 (Claude Code)",
+  "started": "2026-12-11T13:23:32+01:00",
+  "ended": "2026-12-11T14:07:03+01:00",
+  "duration_s": 2611.0,
+  "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 11710,
+    "cache_read_input_tokens": 10230,
+    "output_tokens": 251560,
+    "thinking_tokens": 226319
+  },
+  "finish_reason": "end_turn"
+}

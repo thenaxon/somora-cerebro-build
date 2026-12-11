@@ -1,0 +1,36 @@
+{
+  "model": "deepseek-v4.1-flash",
+  "mode": "one-shot chat completion, streaming, no tools",
+  "params": {
+    "model": "deepseek-v4.1-flash",
+    "max_tokens": 262144,
+    "reasoning_effort": "max",
+    "chat_template_kwargs": {
+      "thinking": true
+    }
+  },
+  "started": "2026-12-11T13:23:32+01:00",
+  "ended": "2026-12-11T13:28:20+01:00",
+  "duration_s": 288.6,
+  "time_to_first_answer_token_s": 234.3,
+  "finish_reason": "stop",
+  "usage": {
+    "prompt_tokens": 792,
+    "total_tokens": 115120,
+    "completion_tokens": 114328,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "created_cache_tokens": 768
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 80420
+    }
+  },
+  "served_model": "deepseek-v4.1-flash",
+  "complete_html": true,
+  "html_documents_in_answer": 1,
+  "answer_chars": 86871,
+  "reasoning_chars": 272314,
+  "provider": "DeepSeek",
+  "engine": "Direct local engine"
+}

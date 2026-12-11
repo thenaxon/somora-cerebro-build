@@ -1,0 +1,32 @@
+{
+  "verdict": "FAILS",
+  "started": false,
+  "progressing": false,
+  "diff_vs_start_screen": [
+    0.03,
+    0.02,
+    0.03,
+    0.02,
+    0.03,
+    0.0,
+    0.0,
+    0.02
+  ],
+  "diff_between_frames": [
+    0.05,
+    0.05,
+    0.05,
+    0.05,
+    0.03,
+    0.0,
+    0.02
+  ],
+  "uncaught_errors": [
+    "tr.ez is not a function"
+  ],
+  "console_errors": [],
+  "error_events": 788,
+  "seconds_observed": 60,
+  "start_clicked": "#start:visible",
+  "renderer": "headless chromium, swiftshader (software)"
+}

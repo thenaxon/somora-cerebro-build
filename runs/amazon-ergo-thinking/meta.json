@@ -1,0 +1,31 @@
+{
+  "model": "amazon-ergo",
+  "mode": "one-shot chat completion, streaming, no tools",
+  "params": {
+    "model": "amazon-ergo",
+    "max_tokens": 262144,
+    "chat_template_kwargs": {
+      "enable_thinking": true
+    }
+  },
+  "started": "2026-12-11T13:35:30+01:00",
+  "ended": "2026-12-11T13:44:44+01:00",
+  "duration_s": 553.6,
+  "time_to_first_answer_token_s": 348.0,
+  "finish_reason": "stop",
+  "usage": {
+    "prompt_tokens": 849,
+    "total_tokens": 54576,
+    "completion_tokens": 53727,
+    "completion_tokens_details": {
+      "reasoning_tokens": 25048
+    }
+  },
+  "served_model": "amazon-ergo",
+  "complete_html": true,
+  "html_documents_in_answer": 1,
+  "answer_chars": 67410,
+  "reasoning_chars": 81171,
+  "provider": "Amazon",
+  "engine": "Direct local engine"
+}

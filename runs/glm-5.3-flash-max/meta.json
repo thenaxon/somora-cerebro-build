@@ -1,0 +1,32 @@
+{
+  "model": "glm-5.3-flash",
+  "mode": "one-shot chat completion, streaming, no tools",
+  "params": {
+    "model": "glm-5.3-flash",
+    "max_tokens": 262144,
+    "reasoning_effort": "max"
+  },
+  "started": "2026-12-11T13:23:32+01:00",
+  "ended": "2026-12-11T14:24:45+01:00",
+  "duration_s": 3673.4,
+  "time_to_first_answer_token_s": 3222.8,
+  "finish_reason": "stop",
+  "usage": {
+    "prompt_tokens": 767,
+    "completion_tokens": 148100,
+    "total_tokens": 148867,
+    "prompt_tokens_details": {
+      "cached_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 122297
+    }
+  },
+  "served_model": "glm-5.3-flash",
+  "complete_html": true,
+  "html_documents_in_answer": 1,
+  "answer_chars": 67435,
+  "reasoning_chars": 373587,
+  "provider": "Z.ai",
+  "engine": "Direct local engine"
+}

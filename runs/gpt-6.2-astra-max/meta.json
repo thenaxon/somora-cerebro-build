@@ -1,0 +1,17 @@
+{
+  "model": "gpt-6.2-astra",
+  "provider": "OpenAI",
+  "engine": "Codex CLI",
+  "reasoning_effort": "max",
+  "cli_version": "codex-cli 0.174.0",
+  "started": "2026-12-11T13:23:32+01:00",
+  "ended": "2026-12-11T14:01:49+01:00",
+  "duration_s": 2297.0,
+  "usage": {
+    "input_tokens": 799363,
+    "cached_input_tokens": 779648,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 93710,
+    "reasoning_output_tokens": 36302
+  }
+}
