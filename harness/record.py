@@ -31,6 +31,7 @@ PREVIEW_LIMIT = 1_500_000
 # Known sequence lengths and completion markers observed in the original timelines.
 ENDS = {
     "amazon-ergo-thinking": 116,
+    "deepseek-v4.1-flash-1214-max": 82,
     "deepseek-v4.1-flash-max": 108,
     "fable-5.2-max": 103,
     "gemini-4-carbon-high": 104,

@@ -32,5 +32,6 @@
   "answer_chars": 86871,
   "reasoning_chars": 272314,
   "provider": "DeepSeek",
+  "model_version": "1017",
   "engine": "Direct local engine"
 }
