@@ -1,0 +1,29 @@
+{
+  "model": "nemochonk-nano",
+  "mode": "one-shot chat completion, streaming, no tools",
+  "params": {
+    "model": "nemochonk-nano",
+    "max_tokens": 262144,
+    "reasoning_effort": "max"
+  },
+  "started": "2026-12-20T13:07:13+01:00",
+  "ended": "2026-12-20T13:49:40+01:00",
+  "duration_s": 2547.2,
+  "time_to_first_answer_token_s": 2198.1,
+  "finish_reason": "stop",
+  "usage": {
+    "prompt_tokens": 763,
+    "total_tokens": 124044,
+    "completion_tokens": 123281,
+    "completion_tokens_details": {
+      "reasoning_tokens": 100150
+    }
+  },
+  "served_model": "nemochonk-nano",
+  "complete_html": true,
+  "html_documents_in_answer": 1,
+  "answer_chars": 74133,
+  "reasoning_chars": 351532,
+  "provider": "Mistral",
+  "engine": "Direct local engine"
+}

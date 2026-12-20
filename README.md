@@ -1,8 +1,10 @@
 # Somora · Cerebro Build
 
-Nine models received the same prompt to build a single HTML page that presents, assembles, and powers on a real AI server in a cinematic 3D sequence. The prompt specifies Cerebro’s parts and calls for procedural audio and camera movement. [Read the exact prompt](prompt/PROMPT.md).
+Ten models received the same prompt to build a single HTML page that presents, assembles, and powers on a real AI server in a cinematic 3D sequence. The prompt specifies Cerebro’s parts and calls for procedural audio and camera movement. [Read the exact prompt](prompt/PROMPT.md).
 
 DeepSeek V4.1 Flash is listed in two versions, 1017 and 1214. The 1214 run was added on 2026-12-14 with the same prompt and settings.
+
+Mistral 5 Nano is the NemoChonk Nano 95B-A7B Preview. Its run was added on 2026-12-20 with the same prompt, at reasoning max.
 
 Each model had one text-only attempt, with tools disabled and the highest supported single-agent reasoning setting. The harness took the last complete HTML document from the answer. Headless Chromium checked whether the start control launches the scene and whether the picture continues changing. The verdict measures execution. [Read the protocol](PROTOCOL.md).
 
@@ -18,6 +20,7 @@ Each model had one text-only attempt, with tools disabled and the highest suppor
 | [Qwen3.8 Flash Next](runs/qwen3.8-flash-next-xhigh/index.html) | Alibaba Qwen (direct local engine) | reasoning xhigh | 45.4 | 79,127 | 36,619 | **FAILS** | Stays on the start screen after an easing error. |
 | [DeepSeek V4.1 Flash 1017](runs/deepseek-v4.1-flash-max/index.html) | DeepSeek (direct local engine) | reasoning max, thinking on | 4.8 | 114,328 | 80,420 | **RUNS** | Finished with stop. |
 | [DeepSeek V4.1 Flash 1214](runs/deepseek-v4.1-flash-1214-max/index.html) | DeepSeek (direct local engine) | reasoning max, thinking on | 10.4 | 197,718 | 162,432 | **RUNS** | Added on 2026-12-14. Finished with stop. |
+| [Mistral 5 Nano](runs/nemochonk-nano-max/index.html) | Mistral (direct local engine) | reasoning max | 42.5 | 123,281 | 100,150 | **RUNS** | Added on 2026-12-20. Preview release, trunk quantized to 8 bit, on one DGX Spark. Finished with stop. |
 | [Amazon Ergo 1.1T](runs/amazon-ergo-thinking/index.html) | Amazon (direct local engine) | thinking on | 9.2 | 53,727 | 25,048 | **RUNS** | Finished with stop. |
 
 The output column includes thinking tokens. The thinking column reports that subset. Minutes are elapsed generation time.

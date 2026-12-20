@@ -1,0 +1,2080 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cerebro — Automated AI Server Assembly</title>
+<style>
+  :root {
+    --bg: #05070c;
+    --accent: #00aaff;
+    --accent2: #00ff88;
+    --text: #e0e8f0;
+    --muted: #8090a0;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; overflow: hidden; width: 100%; height: 100%;
+    background: var(--bg); color: var(--text);
+    font-family: 'Segoe UI', 'Roboto', 'Helvetica Neue', Arial, sans-serif;
+  }
+  canvas { display: block; }
+
+  #start-overlay {
+    position: fixed; inset: 0; z-index: 100;
+    display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(circle at 50% 40%, rgba(10, 20, 35, 0.92), rgba(2, 4, 8, 0.99));
+    backdrop-filter: blur(8px);
+    transition: opacity 0.8s ease, visibility 0.8s;
+  }
+  #start-overlay.hidden { opacity: 0; visibility: hidden; }
+  .start-content { text-align: center; padding: 20px; }
+  .start-title {
+    font-size: clamp(48px, 8vw, 120px);
+    font-weight: 300; letter-spacing: 0.25em; color: #fff;
+    text-shadow: 0 0 30px rgba(0, 170, 255, 0.5);
+  }
+  .start-subtitle {
+    margin-top: 10px; font-size: clamp(12px, 1.5vw, 18px);
+    letter-spacing: 0.4em; color: var(--accent); text-transform: uppercase;
+  }
+  #start-button {
+    margin-top: 40px; padding: 16px 40px; font-size: 18px;
+    letter-spacing: 0.2em; background: transparent; border: 1px solid var(--accent);
+    color: #fff; cursor: pointer; text-transform: uppercase;
+    transition: all 0.3s ease; box-shadow: 0 0 20px rgba(0, 170, 255, 0.2);
+  }
+  #start-button:hover {
+    background: var(--accent); color: #000;
+    box-shadow: 0 0 40px rgba(0, 170, 255, 0.6);
+  }
+  .start-hint {
+    margin-top: 24px; font-size: 12px; letter-spacing: 0.15em;
+    color: var(--muted); text-transform: uppercase;
+  }
+
+  #hud { position: fixed; inset: 0; z-index: 10; pointer-events: none; }
+  #top-bar {
+    position: absolute; top: 24px; left: 24px; right: 24px;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  #brand {
+    font-size: 14px; letter-spacing: 0.25em; font-weight: 600; color: #fff;
+    text-shadow: 0 0 10px rgba(0, 170, 255, 0.5);
+  }
+  #brand span { color: var(--muted); font-weight: 400; font-size: 11px; }
+  #controls { display: flex; gap: 12px; pointer-events: auto; }
+  #controls button {
+    padding: 8px 16px; background: rgba(10, 20, 35, 0.6);
+    border: 1px solid rgba(0, 170, 255, 0.4); color: var(--text);
+    font-size: 11px; letter-spacing: 0.15em; cursor: pointer;
+    text-transform: uppercase; transition: all 0.2s; backdrop-filter: blur(6px);
+  }
+  #controls button:hover {
+    background: rgba(0, 170, 255, 0.2); border-color: var(--accent);
+  }
+
+  #info-card {
+    position: absolute; left: 24px; bottom: 70px; max-width: 380px;
+    padding: 18px 24px; background: rgba(5, 10, 18, 0.7);
+    border-left: 2px solid var(--accent); backdrop-filter: blur(10px);
+    opacity: 0.9;
+  }
+  #info-kicker {
+    font-size: 10px; letter-spacing: 0.3em; color: var(--accent);
+    text-transform: uppercase; margin-bottom: 6px;
+  }
+  #info-title {
+    font-size: 22px; font-weight: 300; letter-spacing: 0.05em;
+    margin-bottom: 4px;
+  }
+  #info-spec {
+    font-size: 13px; color: var(--text); letter-spacing: 0.05em;
+    margin-bottom: 4px;
+  }
+  #info-full {
+    font-size: 11px; color: var(--muted); letter-spacing: 0.05em;
+    line-height: 1.4;
+  }
+
+  #progress-bar-container {
+    position: absolute; left: 24px; right: 24px; bottom: 24px;
+    height: 2px; background: rgba(255, 255, 255, 0.1);
+  }
+  #progress-bar {
+    height: 100%; width: 0%;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    box-shadow: 0 0 10px var(--accent);
+    transition: width 0.1s linear;
+  }
+
+  #floating-tag {
+    position: absolute; display: none; pointer-events: none;
+    transform: translate(-50%, -120%);
+    padding: 8px 14px; background: rgba(5, 10, 18, 0.8);
+    border: 1px solid rgba(0, 170, 255, 0.5); backdrop-filter: blur(6px);
+    white-space: nowrap; z-index: 20;
+  }
+  #floating-tag .tag-name {
+    font-size: 12px; font-weight: 600; color: #fff; letter-spacing: 0.05em;
+  }
+  #floating-tag .tag-spec {
+    font-size: 10px; color: var(--accent); letter-spacing: 0.1em; margin-top: 2px;
+  }
+
+  #title-card {
+    position: absolute; left: 0; right: 0; top: 50%;
+    transform: translateY(-50%); text-align: center; pointer-events: none;
+    opacity: 0; transition: opacity 1.5s ease;
+  }
+  #title-card.visible { opacity: 1; }
+  #title-card .title-main {
+    font-size: clamp(36px, 6vw, 80px); font-weight: 200;
+    letter-spacing: 0.2em; color: #fff;
+    text-shadow: 0 0 40px rgba(0, 170, 255, 0.6);
+  }
+  #title-card .title-sub {
+    margin-top: 10px; font-size: clamp(12px, 1.5vw, 20px);
+    letter-spacing: 0.2em; color: var(--accent); text-transform: uppercase;
+  }
+
+  @media (max-width: 768px) {
+    #info-card { max-width: 260px; padding: 12px 16px; }
+    #info-title { font-size: 18px; }
+    #info-spec { font-size: 11px; }
+    #info-full { font-size: 10px; }
+  }
+</style>
+</head>
+<body>
+  <div id="start-overlay">
+    <div class="start-content">
+      <div class="start-title">CEREBRO</div>
+      <div class="start-subtitle">Automated AI Server Assembly</div>
+      <button id="start-button">Click to start</button>
+      <div class="start-hint">Mouse drag to orbit · Mute toggle available</div>
+    </div>
+  </div>
+
+  <div id="hud">
+    <div id="top-bar">
+      <div id="brand">CEREBRO <span>// AI SERVER ASSEMBLY</span></div>
+      <div id="controls">
+        <button id="mute-button">SOUND ON</button>
+        <button id="replay-button">REPLAY</button>
+      </div>
+    </div>
+    <div id="info-card">
+      <div id="info-kicker">PRESENTATION</div>
+      <div id="info-title">Chassis</div>
+      <div id="info-spec">SilverStone RM52</div>
+      <div id="info-full">5U rackmount server case</div>
+    </div>
+    <div id="progress-bar-container"><div id="progress-bar"></div></div>
+    <div id="floating-tag">
+      <div class="tag-name"></div>
+      <div class="tag-spec"></div>
+    </div>
+    <div id="title-card">
+      <div class="title-main">Cerebro</div>
+      <div class="title-sub">— 4× RTX PRO 6000 · 384 GB VRAM · 256 GB RAM</div>
+    </div>
+  </div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+    import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+    // ============================================================
+    //  GLOBAL CONSTANTS & STATE
+    // ============================================================
+    const CASE_W = 48;
+    const CASE_D = 53;
+    const CASE_H = 22;
+    const DISPLAY_CENTER = new THREE.Vector3(45, 18, 35);
+    const TOTAL_DURATION = 110;
+
+    let sequenceTime = 0;
+    let playing = false;
+    let autoCam = true;
+    let muted = false;
+    let fanSpeed = 0;
+    let lastFrameTime = performance.now();
+    let currentStepId = null;
+
+    const allUnits = [];
+    const allFans = [];
+    const ledMaterials = [];
+    const powerLights = [];
+    const aioTubes = [];
+    const cables = [];
+    const audioEvents = [];
+
+    let bootFlash = null;
+
+    // ============================================================
+    //  UTILITIES
+    // ============================================================
+    function smoothstep(edge0, edge1, x) {
+      const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+      return t * t * (3 - 2 * t);
+    }
+
+    function mulberry32(a) {
+      return function() {
+        a |= 0; a = a + 0x6D2B79F5 | 0;
+        let t = Math.imul(a ^ a >>> 15, 1 | a);
+        t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+        return ((t ^ t >>> 14) >>> 0) / 4294967296;
+      };
+    }
+
+    function addBox(parent, w, h, d, x, y, z, material, radius = 0.1) {
+      let geo;
+      if (radius > 0) {
+        const safeRadius = Math.min(radius, Math.min(w, h, d) / 2 - 0.01);
+        geo = new RoundedBoxGeometry(w, h, d, 2, Math.max(0.01, safeRadius));
+      } else {
+        geo = new THREE.BoxGeometry(w, h, d);
+      }
+      const mesh = new THREE.Mesh(geo, material);
+      mesh.position.set(x, y, z);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      parent.add(mesh);
+      return mesh;
+    }
+
+    function addCylinder(parent, radius, height, x, y, z, material, axis = 'y', segments = 16) {
+      const geo = new THREE.CylinderGeometry(radius, radius, height, segments);
+      const mesh = new THREE.Mesh(geo, material);
+      mesh.position.set(x, y, z);
+      if (axis === 'x') mesh.rotation.z = Math.PI / 2;
+      if (axis === 'z') mesh.rotation.x = Math.PI / 2;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      parent.add(mesh);
+      return mesh;
+    }
+
+    // ============================================================
+    //  RENDERER / SCENE / CAMERA
+    // ============================================================
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.1;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    document.body.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x05070c);
+    scene.fog = new THREE.FogExp2(0x05070c, 0.006);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+    camera.position.set(75, 55, 95);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.set(0, 10, 0);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.minDistance = 20;
+    controls.maxDistance = 300;
+    controls.maxPolarAngle = Math.PI * 0.49;
+    controls.update();
+
+    controls.addEventListener('start', () => {
+      if (autoCam) {
+        autoCam = false;
+        controls.enableDamping = true;
+      }
+    });
+
+    // Environment / lighting
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+
+    const hemi = new THREE.HemisphereLight(0x8899ff, 0x101018, 0.6);
+    scene.add(hemi);
+
+    const keyLight = new THREE.DirectionalLight(0xffffff, 3.0);
+    keyLight.position.set(60, 100, 80);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.camera.near = 0.1;
+    keyLight.shadow.camera.far = 300;
+    keyLight.shadow.camera.left = -100;
+    keyLight.shadow.camera.right = 100;
+    keyLight.shadow.camera.top = 100;
+    keyLight.shadow.camera.bottom = -100;
+    keyLight.shadow.bias = -0.0005;
+    scene.add(keyLight);
+
+    const fillLight = new THREE.DirectionalLight(0x4466ff, 1.2);
+    fillLight.position.set(-80, 40, -60);
+    scene.add(fillLight);
+
+    const rimLight = new THREE.DirectionalLight(0x00ffcc, 1.5);
+    rimLight.position.set(0, 60, -100);
+    scene.add(rimLight);
+
+    // Floor
+    const floorMat = new THREE.MeshStandardMaterial({ color: 0x0a0d12, metalness: 0.8, roughness: 0.35 });
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(150, 64), floorMat);
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -1.5;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    const grid = new THREE.GridHelper(300, 60, 0x1a2a3a, 0x0a1018);
+    grid.position.y = -1.4;
+    grid.material.transparent = true;
+    grid.material.opacity = 0.25;
+    scene.add(grid);
+
+    // Glowing ring around case
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0x00aaff, transparent: true, opacity: 0.5,
+      blending: THREE.AdditiveBlending
+    });
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(40, 0.3, 8, 100), ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = -1.3;
+    scene.add(ring);
+
+    // Display platform
+    const platformMat = new THREE.MeshStandardMaterial({ color: 0x101820, metalness: 0.9, roughness: 0.2 });
+    const displayDisk = new THREE.Mesh(new THREE.CylinderGeometry(16, 16, 1, 64), platformMat);
+    displayDisk.position.set(45, -1.0, 35);
+    displayDisk.receiveShadow = true;
+    scene.add(displayDisk);
+
+    const displayRing = new THREE.Mesh(
+      new THREE.TorusGeometry(14, 0.2, 8, 64),
+      new THREE.MeshBasicMaterial({ color: 0x00aaff, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending })
+    );
+    displayRing.rotation.x = -Math.PI / 2;
+    displayRing.position.set(45, -0.4, 35);
+    scene.add(displayRing);
+
+    // Dust particles
+    const particleCount = 400;
+    const positions = new Float32Array(particleCount * 3);
+    for (let i = 0; i < particleCount; i++) {
+      positions[i * 3] = (Math.random() - 0.5) * 300;
+      positions[i * 3 + 1] = Math.random() * 100;
+      positions[i * 3 + 2] = (Math.random() - 0.5) * 300;
+    }
+    const particleGeo = new THREE.BufferGeometry();
+    particleGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const particleMat = new THREE.PointsMaterial({
+      color: 0x88aaff, size: 0.3, transparent: true, opacity: 0.4,
+      blending: THREE.AdditiveBlending, depthWrite: false
+    });
+    const particles = new THREE.Points(particleGeo, particleMat);
+    scene.add(particles);
+
+    // ============================================================
+    //  MATERIALS
+    // ============================================================
+    const matCase = new THREE.MeshStandardMaterial({ color: 0x1a1c20, metalness: 0.85, roughness: 0.35 });
+    const matCaseLight = new THREE.MeshStandardMaterial({ color: 0x2a2d33, metalness: 0.8, roughness: 0.3 });
+    const matAluminum = new THREE.MeshStandardMaterial({ color: 0xb0b4bc, metalness: 0.95, roughness: 0.2 });
+    const matDarkMetal = new THREE.MeshStandardMaterial({ color: 0x2a2e35, metalness: 0.9, roughness: 0.4 });
+    const matBlack = new THREE.MeshStandardMaterial({ color: 0x0a0a0c, metalness: 0.2, roughness: 0.7 });
+    const matPCB = new THREE.MeshStandardMaterial({ color: 0x0a2a1a, metalness: 0.3, roughness: 0.6 });
+    const matGold = new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 1.0, roughness: 0.2 });
+    const matRubber = new THREE.MeshStandardMaterial({ color: 0x111111, metalness: 0.0, roughness: 0.9 });
+
+    // ============================================================
+    //  SERVER GROUP
+    // ============================================================
+    const serverGroup = new THREE.Group();
+    scene.add(serverGroup);
+
+    // Power lights (created later, added to serverGroup)
+    function addPowerLight(color, position, intensity) {
+      const light = new THREE.PointLight(color, 0, 40, 2);
+      light.position.copy(position);
+      light.userData.baseIntensity = intensity;
+      serverGroup.add(light);
+      powerLights.push(light);
+    }
+
+    // ============================================================
+    //  GEOMETRY BUILDERS
+    // ============================================================
+
+    function createFan(diameter, depth) {
+      const fan = new THREE.Group();
+      const d = diameter;
+      const depthVal = depth;
+
+      // Frame with circular hole
+      const shape = new THREE.Shape();
+      shape.moveTo(-d / 2, -d / 2);
+      shape.lineTo(d / 2, -d / 2);
+      shape.lineTo(d / 2, d / 2);
+      shape.lineTo(-d / 2, d / 2);
+      shape.closePath();
+
+      const hole = new THREE.Path();
+      const holeRadius = d * 0.42;
+      hole.absarc(0, 0, holeRadius, 0, Math.PI * 2, true);
+      shape.holes.push(hole);
+
+      const extrudeSettings = {
+        depth: depthVal, bevelEnabled: true, bevelSegments: 2,
+        steps: 1, bevelSize: 0.15, bevelThickness: 0.15
+      };
+      const frameGeo = new THREE.ExtrudeGeometry(shape, extrudeSettings);
+      frameGeo.center();
+      const frame = new THREE.Mesh(frameGeo, matBlack);
+      frame.castShadow = true;
+      frame.receiveShadow = true;
+      fan.add(frame);
+
+      // Rims
+      const rimGeo = new THREE.TorusGeometry(d * 0.42, depthVal * 0.15, 8, 32);
+      const rim = new THREE.Mesh(rimGeo, matDarkMetal);
+      rim.position.z = depthVal / 2;
+      fan.add(rim);
+      const rim2 = rim.clone();
+      rim2.position.z = -depthVal / 2;
+      fan.add(rim2);
+
+      // Blades
+      const bladesGroup = new THREE.Group();
+      const bladeCount = 9;
+      for (let i = 0; i < bladeCount; i++) {
+        const pivot = new THREE.Group();
+        pivot.rotation.z = (i / bladeCount) * Math.PI * 2;
+        const blade = new THREE.Mesh(
+          new THREE.BoxGeometry(d * 0.32, d * 0.12, depthVal * 0.3),
+          matDarkMetal
+        );
+        blade.position.x = d * 0.25;
+        blade.rotation.x = 0.4;
+        blade.castShadow = true;
+        pivot.add(blade);
+        bladesGroup.add(pivot);
+      }
+      fan.add(bladesGroup);
+
+      // Hub
+      const hub = new THREE.Mesh(
+        new THREE.CylinderGeometry(d * 0.16, d * 0.16, depthVal * 0.8, 16),
+        matBlack
+      );
+      hub.rotation.x = Math.PI / 2;
+      hub.castShadow = true;
+      fan.add(hub);
+
+      // Corner screws
+      const screwPositions = [
+        [-d / 2 + 0.5, -d / 2 + 0.5], [d / 2 - 0.5, -d / 2 + 0.5],
+        [-d / 2 + 0.5, d / 2 - 0.5], [d / 2 - 0.5, d / 2 - 0.5]
+      ];
+      screwPositions.forEach(([x, y]) => {
+        const screw = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.2, 0.2, depthVal + 0.2, 8),
+          matAluminum
+        );
+        screw.rotation.x = Math.PI / 2;
+        screw.position.set(x, y, 0);
+        fan.add(screw);
+      });
+
+      fan.userData.blades = bladesGroup;
+      allFans.push(bladesGroup);
+      return fan;
+    }
+
+    function createChassis() {
+      const chassis = new THREE.Group();
+
+      // Bottom plate
+      const bottom = new THREE.Mesh(
+        new RoundedBoxGeometry(CASE_W - 2, 1.2, CASE_D - 2, 2, 0.4),
+        matDarkMetal
+      );
+      bottom.position.set(0, 0.6, 0);
+      bottom.receiveShadow = true;
+      bottom.castShadow = true;
+      chassis.add(bottom);
+
+      // Front frame
+      const front = new THREE.Group();
+      front.position.set(0, 0, CASE_D / 2 - 0.5);
+      addBox(front, 4, CASE_H, 1, -CASE_W / 2 + 2, CASE_H / 2, 0, matCase);
+      addBox(front, 4, CASE_H, 1, CASE_W / 2 - 2, CASE_H / 2, 0, matCase);
+      addBox(front, CASE_W - 8, 3, 1, 0, CASE_H - 1.5, 0, matCase);
+      addBox(front, CASE_W - 8, 2, 1, 0, 1, 0, matCase);
+      for (let i = 0; i < 4; i++) {
+        addBox(front, CASE_W - 8, 0.3, 0.8, 0, 4 + i * 4, 0, matDarkMetal);
+      }
+      addBox(front, 8, 2, 1.5, -CASE_W / 2 - 4, CASE_H / 2, 0, matCaseLight);
+      addBox(front, 8, 2, 1.5, CASE_W / 2 + 4, CASE_H / 2, 0, matCaseLight);
+      for (const x of [-CASE_W / 2 - 4, CASE_W / 2 + 4]) {
+        addCylinder(front, 0.6, 1.6, x, CASE_H / 2, 0, matBlack, 'z');
+      }
+
+      // Front LEDs
+      const ledGroup = new THREE.Group();
+      ledGroup.position.set(-12, CASE_H - 1.5, 0.6);
+      const ledColors = [0x00ff88, 0x00aaff, 0xff2222];
+      ledColors.forEach((color, i) => {
+        const mat = new THREE.MeshStandardMaterial({
+          color, emissive: color, emissiveIntensity: 0
+        });
+        const led = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.6, 0.3), mat);
+        led.position.x = i * 2;
+        ledGroup.add(led);
+        ledMaterials.push({ mat, target: 2.0 });
+      });
+      front.add(ledGroup);
+      chassis.add(front);
+
+      // Rear frame
+      const rear = new THREE.Group();
+      rear.position.set(0, 0, -CASE_D / 2 + 0.5);
+      addBox(rear, 4, CASE_H, 1, -CASE_W / 2 + 2, CASE_H / 2, 0, matCase);
+      addBox(rear, 4, CASE_H, 1, CASE_W / 2 - 2, CASE_H / 2, 0, matCase);
+      addBox(rear, CASE_W - 8, 3, 1, 0, CASE_H - 1.5, 0, matCase);
+      addBox(rear, CASE_W - 8, 2, 1, 0, 1, 0, matCase);
+      for (let i = 0; i < 5; i++) {
+        addBox(rear, CASE_W - 12, 0.2, 0.6, 0, 5 + i * 3, 0.4, matDarkMetal);
+      }
+      addBox(rear, 6, 2, 1.5, -CASE_W / 2 - 3, CASE_H / 2, 0, matCaseLight);
+      addBox(rear, 6, 2, 1.5, CASE_W / 2 + 3, CASE_H / 2, 0, matCaseLight);
+      chassis.add(rear);
+
+      // Standoffs
+      const standoffPositions = [
+        [-12, -12], [12, -12], [-12, 12], [12, 12],
+        [0, 0], [-12, 0], [12, 0], [0, -12], [0, 12]
+      ];
+      standoffPositions.forEach(([x, z]) => {
+        const standoff = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.5, 0.5, 7, 8),
+          matGold
+        );
+        standoff.position.set(x, 4.5, z);
+        standoff.castShadow = true;
+        chassis.add(standoff);
+      });
+
+      // Crossbars
+      for (let i = 0; i < 3; i++) {
+        addBox(chassis, CASE_W - 10, 0.6, 1, 0, 2.0, -15 + i * 15, matDarkMetal);
+      }
+
+      return chassis;
+    }
+
+    function createCover() {
+      const cover = new THREE.Group();
+
+      const lid = new THREE.Mesh(
+        new RoundedBoxGeometry(CASE_W + 1, 1.2, CASE_D + 1, 2, 0.5),
+        matCase
+      );
+      lid.position.set(0, CASE_H + 0.6, 0);
+      lid.castShadow = true;
+      lid.receiveShadow = true;
+      cover.add(lid);
+      cover.userData.lid = lid;
+
+      for (let i = 0; i < 6; i++) {
+        addBox(cover, 2, 0.2, CASE_D - 12, -15 + i * 6, CASE_H + 1.25, 0, matDarkMetal);
+      }
+
+      const leftPanel = new THREE.Mesh(
+        new RoundedBoxGeometry(1.2, CASE_H - 2, CASE_D - 1, 2, 0.4),
+        matCase
+      );
+      leftPanel.position.set(-(CASE_W / 2 + 0.6), CASE_H / 2, 0);
+      leftPanel.castShadow = true;
+      leftPanel.receiveShadow = true;
+      cover.add(leftPanel);
+      cover.userData.leftPanel = leftPanel;
+
+      const rightPanel = new THREE.Mesh(
+        new RoundedBoxGeometry(1.2, CASE_H - 2, CASE_D - 1, 2, 0.4),
+        matCase
+      );
+      rightPanel.position.set(CASE_W / 2 + 0.6, CASE_H / 2, 0);
+      rightPanel.castShadow = true;
+      rightPanel.receiveShadow = true;
+      cover.add(rightPanel);
+      cover.userData.rightPanel = rightPanel;
+
+      for (let i = 0; i < 5; i++) {
+        const ventL = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.2, CASE_D - 12), matDarkMetal);
+        ventL.position.set(-(CASE_W / 2 + 0.6), 6 + i * 2.5, 0);
+        cover.add(ventL);
+        const ventR = ventL.clone();
+        ventR.position.x = CASE_W / 2 + 0.6;
+        cover.add(ventR);
+      }
+
+      cover.userData.closed = {
+        lidPos: lid.position.clone(),
+        leftPos: leftPanel.position.clone(),
+        rightPos: rightPanel.position.clone()
+      };
+
+      return cover;
+    }
+
+    function createMainboard() {
+      const mb = new THREE.Group();
+
+      const pcb = new THREE.Mesh(
+        new RoundedBoxGeometry(34.5, 0.5, 33, 2, 0.2),
+        matPCB
+      );
+      pcb.position.set(0, 0, 0);
+      pcb.castShadow = true;
+      pcb.receiveShadow = true;
+      mb.add(pcb);
+
+      const grid = new THREE.GridHelper(30, 30, 0x1a5a3a, 0x0a2a1a);
+      grid.position.y = 0.28;
+      grid.scale.set(34.5 / 30, 1, 33 / 30);
+      grid.material.transparent = true;
+      grid.material.opacity = 0.25;
+      mb.add(grid);
+
+      // CPU socket
+      const socket = new THREE.Group();
+      socket.position.set(0, 0.5, -11);
+      addBox(socket, 7.5, 0.4, 7.5, 0, 0, 0, matDarkMetal);
+      addBox(socket, 8.5, 0.3, 0.6, 0, 0.4, -4.2, matAluminum);
+      addBox(socket, 8.5, 0.3, 0.6, 0, 0.4, 4.2, matAluminum);
+      addBox(socket, 0.6, 0.3, 8.5, -4.2, 0.4, 0, matAluminum);
+      addBox(socket, 0.6, 0.3, 8.5, 4.2, 0.4, 0, matAluminum);
+      const lever = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 9, 8), matAluminum);
+      lever.rotation.z = Math.PI / 2;
+      lever.position.set(0, 0.6, 4.8);
+      socket.add(lever);
+      mb.add(socket);
+
+      // RAM slots
+      const ramZ = [-16, -12.5, -9, -5.5];
+      for (const x of [-10, 10]) {
+        for (const z of ramZ) {
+          addBox(mb, 10, 0.2, 1.2, x, 0.3, z, matBlack);
+          addBox(mb, 9, 0.1, 0.2, x, 0.35, z + 0.5, matGold);
+        }
+      }
+
+      // PCIe slots
+      const pcieX = [-12, -8, -4, 0, 4, 8, 12];
+      pcieX.forEach(x => {
+        addBox(mb, 1.2, 0.2, 20, x, 0.3, 7, matBlack);
+        addBox(mb, 0.3, 0.1, 18, x, 0.35, 7, matGold);
+      });
+
+      // M.2 slots
+      const m2X = [-14, 0, 14];
+      m2X.forEach(x => {
+        addBox(mb, 2.5, 0.2, 8.5, x, 0.3, 8, matBlack);
+      });
+
+      // Chipset & VRM
+      addBox(mb, 6, 0.6, 5, 0, 0.8, -15, matAluminum);
+      addBox(mb, 5, 0.8, 2, -8, 0.9, -15.5, matAluminum);
+      addBox(mb, 5, 0.8, 2, 8, 0.9, -15.5, matAluminum);
+
+      // Random components
+      const random = mulberry32(1234);
+      for (let i = 0; i < 30; i++) {
+        const x = (random() - 0.5) * 30;
+        const z = (random() - 0.5) * 28;
+        if (Math.abs(x) < 5 && Math.abs(z + 11) < 5) continue;
+        const type = random();
+        if (type < 0.5) {
+          const cap = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.5, 0.5, 1.2, 8),
+            matDarkMetal
+          );
+          cap.position.set(x, 0.9, z);
+          cap.castShadow = true;
+          mb.add(cap);
+        } else {
+          const choke = new THREE.Mesh(
+            new RoundedBoxGeometry(1.2, 0.8, 1.2, 2, 0.2),
+            matBlack
+          );
+          choke.position.set(x, 0.8, z);
+          choke.castShadow = true;
+          mb.add(choke);
+        }
+      }
+
+      // Board LEDs
+      const ledPositions = [[-8, 1.0, -14], [8, 1.0, -14], [0, 1.0, -15.5]];
+      ledPositions.forEach(([x, y, z], i) => {
+        const color = i === 0 ? 0x00ff88 : 0x00aaff;
+        const mat = new THREE.MeshStandardMaterial({
+          color, emissive: color, emissiveIntensity: 0
+        });
+        const led = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.3, 0.6), mat);
+        led.position.set(x, y, z);
+        mb.add(led);
+        ledMaterials.push({ mat, target: 2.0 });
+      });
+
+      return mb;
+    }
+
+    function createCPU() {
+      const cpu = new THREE.Group();
+      addBox(cpu, 7, 0.4, 7, 0, 0, 0, matBlack);
+      addBox(cpu, 5.5, 0.3, 5.5, 0, 0.35, 0, matAluminum);
+      const marker = new THREE.Mesh(new THREE.ConeGeometry(0.4, 0.2, 3), new THREE.MeshStandardMaterial({ color: 0xff2222, emissive: 0xaa0000, emissiveIntensity: 0.5 }));
+      marker.rotation.x = Math.PI / 2;
+      marker.position.set(2.2, 0.55, 2.2);
+      cpu.add(marker);
+      addBox(cpu, 6.8, 0.1, 0.2, 0, -0.15, -3.4, matGold);
+      return cpu;
+    }
+
+    function createRAMModule() {
+      const ram = new THREE.Group();
+      addBox(ram, 10, 2.8, 0.4, 0, 0, 0, matBlack);
+      addBox(ram, 9.6, 0.5, 0.6, 0, 1.2, 0, matAluminum);
+      addBox(ram, 9.8, 0.2, 0.5, 0, -1.4, 0, matGold);
+      addBox(ram, 1.5, 0.6, 0.6, 2, 1.2, 0, matBlack);
+      const stripeMat = new THREE.MeshStandardMaterial({
+        color: 0x00aaff, emissive: 0x0044aa, emissiveIntensity: 0.2,
+        metalness: 0.5, roughness: 0.4
+      });
+      addBox(ram, 6, 0.3, 0.65, 0, 0.8, 0, stripeMat);
+      return ram;
+    }
+
+    function createM2() {
+      const m2 = new THREE.Group();
+      addBox(m2, 2.2, 0.2, 8, 0, 0, 0, matPCB);
+      addBox(m2, 1.0, 0.1, 1.0, 0, 0.15, -2, matDarkMetal);
+      addBox(m2, 1.8, 0.1, 1.5, 0, 0.15, 0.5, matBlack);
+      addBox(m2, 1.8, 0.1, 1.5, 0, 0.15, 2.2, matBlack);
+      addBox(m2, 2.0, 0.1, 0.5, 0, 0, -3.8, matGold);
+      addBox(m2, 1.8, 0.05, 3.0, 0, 0.16, 1.5, matAluminum);
+      return m2;
+    }
+
+    function createGPU(side) {
+      const gpu = new THREE.Group();
+
+      addBox(gpu, 0.5, 10, 22, 0, 0, 0, matPCB);
+
+      const shroud = new THREE.Mesh(
+        new RoundedBoxGeometry(3.2, 9.5, 21, 2, 0.6),
+        matDarkMetal
+      );
+      shroud.castShadow = true;
+      shroud.receiveShadow = true;
+      gpu.add(shroud);
+
+      const accentMat = new THREE.MeshStandardMaterial({
+        color: 0x00ff88, emissive: 0x00aa55, emissiveIntensity: 0,
+        metalness: 0.6, roughness: 0.3
+      });
+      addBox(gpu, 3.3, 0.15, 20, 0, 4.8, 0, accentMat);
+      ledMaterials.push({ mat: accentMat, target: 2.5 });
+
+      // Side fan
+      const fanGroup = new THREE.Group();
+      fanGroup.position.set(side * 1.7, 0, 0);
+      fanGroup.rotation.y = side * Math.PI / 2;
+      const fan = createFan(8, 1.2);
+      fanGroup.add(fan);
+      gpu.add(fanGroup);
+
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(4.2, 0.2, 8, 32), matAluminum);
+      ring.rotation.y = side * Math.PI / 2;
+      ring.position.set(side * 1.75, 0, 0);
+      gpu.add(ring);
+
+      // Power connectors
+      addBox(gpu, 2, 0.8, 1.5, 0, 4.5, -7, matBlack);
+
+      const gpuLedMat = new THREE.MeshStandardMaterial({
+        color: 0x00ff88, emissive: 0x00aa55, emissiveIntensity: 0
+      });
+      const gpuLed = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.2, 0.5), gpuLedMat);
+      gpuLed.position.set(0, 4.9, -7);
+      gpu.add(gpuLed);
+      ledMaterials.push({ mat: gpuLedMat, target: 2.0 });
+
+      // PCIe gold connector
+      addBox(gpu, 0.6, 0.2, 8, 0, -5.1, 2, matGold);
+
+      return gpu;
+    }
+
+    function createRadiator() {
+      const rad = new THREE.Group();
+
+      const body = new THREE.Mesh(
+        new RoundedBoxGeometry(36, 10, 2.5, 2, 0.4),
+        matAluminum
+      );
+      body.castShadow = true;
+      body.receiveShadow = true;
+      rad.add(body);
+
+      for (let i = 0; i < 18; i++) {
+        const fin = new THREE.Mesh(new THREE.BoxGeometry(0.2, 9.5, 2.7), matDarkMetal);
+        fin.position.x = -16 + i * 2;
+        rad.add(fin);
+      }
+
+      addBox(rad, 2, 10.5, 3, -18, 0, 0, matDarkMetal);
+      addBox(rad, 2, 10.5, 3, 18, 0, 0, matDarkMetal);
+
+      const fanPositions = [-12, 0, 12];
+      fanPositions.forEach(x => {
+        const fanGroup = new THREE.Group();
+        fanGroup.position.set(x, 0, 2.0);
+        fanGroup.add(createFan(8, 1.2));
+        rad.add(fanGroup);
+      });
+
+      addCylinder(rad, 0.6, 2, -18, 0, 1.5, matRubber, 'z');
+      addCylinder(rad, 0.6, 2, 18, 0, 1.5, matRubber, 'z');
+
+      return rad;
+    }
+
+    function createPump() {
+      const pump = new THREE.Group();
+
+      const block = new THREE.Mesh(
+        new RoundedBoxGeometry(7, 2, 7, 2, 0.6),
+        matDarkMetal
+      );
+      block.castShadow = true;
+      pump.add(block);
+
+      addBox(pump, 6, 0.3, 6, 0, 1.1, 0, matAluminum);
+
+      const ringMat = new THREE.MeshStandardMaterial({
+        color: 0x00aaff, emissive: 0x0055ff, emissiveIntensity: 0
+      });
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.15, 8, 32), ringMat);
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 1.3;
+      pump.add(ring);
+      ledMaterials.push({ mat: ringMat, target: 2.5 });
+
+      addCylinder(pump, 0.6, 1.5, -2.5, 0, 1, matRubber, 'z');
+      addCylinder(pump, 0.6, 1.5, 2.5, 0, 1, matRubber, 'z');
+
+      return pump;
+    }
+
+    function createPSU() {
+      const psu = new THREE.Group();
+
+      const box = new THREE.Mesh(
+        new RoundedBoxGeometry(20, 7, 14, 2, 0.5),
+        matDarkMetal
+      );
+      box.castShadow = true;
+      box.receiveShadow = true;
+      psu.add(box);
+
+      for (let i = 0; i < 10; i++) {
+        addBox(psu, 18, 0.1, 0.4, 0, 3.55, -6 + i * 1.2, matBlack);
+      }
+
+      addBox(psu, 0.2, 4, 10, -10.1, 0, 0, matAluminum);
+
+      const fanGroup = new THREE.Group();
+      fanGroup.position.set(0, 0, -7.1);
+      fanGroup.rotation.y = Math.PI;
+      fanGroup.add(createFan(5, 1.0));
+      psu.add(fanGroup);
+
+      const ledMat = new THREE.MeshStandardMaterial({
+        color: 0x00ff88, emissive: 0x00aa55, emissiveIntensity: 0
+      });
+      const led = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.4, 0.2), ledMat);
+      led.position.set(8, 2, -7.1);
+      psu.add(led);
+      ledMaterials.push({ mat: ledMat, target: 1.5 });
+
+      return psu;
+    }
+
+    function createHub() {
+      const hub = new THREE.Group();
+
+      const box = new THREE.Mesh(
+        new RoundedBoxGeometry(4, 2, 3, 2, 0.4),
+        matBlack
+      );
+      box.castShadow = true;
+      hub.add(box);
+
+      addBox(hub, 3.5, 0.2, 2.5, 0, 1.1, 0, matAluminum);
+
+      const ledMat = new THREE.MeshStandardMaterial({
+        color: 0x00aaff, emissive: 0x0055ff, emissiveIntensity: 0
+      });
+      for (let i = 0; i < 3; i++) {
+        const led = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.1, 0.3), ledMat);
+        led.position.set(-1 + i * 1, 1.2, 0.8);
+        hub.add(led);
+      }
+      ledMaterials.push({ mat: ledMat, target: 2.0 });
+
+      for (let i = 0; i < 4; i++) {
+        addCylinder(hub, 0.2, 1, -1.5 + i * 1, -1.0, -1.5, matGold, 'y');
+      }
+
+      return hub;
+    }
+
+    // ============================================================
+    //  UNIT REGISTRATION
+    // ============================================================
+    function makeUnit(object, displayPos, displayRot, finalPos, finalRot, presentStart, presentEnd, installStart, installEnd, arcHeight = 8, spinSpeed = 0) {
+      const displayEuler = new THREE.Euler(displayRot[0], displayRot[1], displayRot[2]);
+      const finalEuler = new THREE.Euler(finalRot[0], finalRot[1], finalRot[2]);
+      const unit = {
+        object,
+        displayPos: new THREE.Vector3(displayPos[0], displayPos[1], displayPos[2]),
+        displayRot: displayEuler,
+        displayQuat: new THREE.Quaternion().setFromEuler(displayEuler),
+        finalPos: new THREE.Vector3(finalPos[0], finalPos[1], finalPos[2]),
+        finalRot: finalEuler,
+        finalQuat: new THREE.Quaternion().setFromEuler(finalEuler),
+        presentStart,
+        presentEnd,
+        installStart,
+        installEnd,
+        arcHeight,
+        spinSpeed,
+        phase: Math.random() * Math.PI * 2
+      };
+      object.visible = false;
+      serverGroup.add(object);
+      allUnits.push(unit);
+      return unit;
+    }
+
+    // ============================================================
+    //  BUILD THE SERVER
+    // ============================================================
+    const chassis = createChassis();
+    serverGroup.add(chassis);
+
+    const cover = createCover();
+    serverGroup.add(cover);
+
+    // Mainboard
+    const mainboard = createMainboard();
+    const mainboardUnit = makeUnit(
+      mainboard,
+      [45, 20, 35], [0.2, 0.4, 0.1],
+      [0, 8, 0], [0, 0, 0],
+      8, 12.5, 47.7, 51.5, 12, 0.08
+    );
+
+    // CPU
+    const cpu = createCPU();
+    const cpuUnit = makeUnit(
+      cpu,
+      [45, 18, 35], [0, 0, 0],
+      [0, 9.2, -11], [0, 0, 0],
+      12.5, 16, 53.2, 55.5, 8, 0.2
+    );
+
+    // RAM
+    const ramUnits = [];
+    const ramX = [-10, 10];
+    const ramZ = [-16, -12.5, -9, -5.5];
+    for (let i = 0; i < 8; i++) {
+      const ram = createRAMModule();
+      const bank = i < 4 ? 0 : 1;
+      const idx = i % 4;
+      const finalX = ramX[bank];
+      const finalZ = ramZ[idx];
+      const displayX = 45 + (i - 3.5) * 2.5;
+      const displayY = 18 + (i % 2) * 2;
+      const installStart = 57.2 + i * 0.55;
+      const installEnd = installStart + 1.5;
+      const unit = makeUnit(
+        ram,
+        [displayX, displayY, 35], [0, Math.PI / 2, 0],
+        [finalX, 9.7, finalZ], [0, 0, 0],
+        16, 20, installStart, installEnd, 8, 0
+      );
+      ramUnits.push(unit);
+    }
+
+    // M.2 SSDs
+    const m2Units = [];
+    const m2X = [-14, 0, 14];
+    for (let i = 0; i < 3; i++) {
+      const m2 = createM2();
+      const displayX = 45 + (i - 1) * 5;
+      const installStart = 63.2 + i * 0.7;
+      const installEnd = installStart + 1.2;
+      const unit = makeUnit(
+        m2,
+        [displayX, 18, 35], [0, 0, 0],
+        [m2X[i], 8.6, 8], [0, 0, 0],
+        32, 36, installStart, installEnd, 6, 0
+      );
+      m2Units.push(unit);
+    }
+
+    // GPUs
+    const gpuUnits = [];
+    const gpuX = [-12, -4, 4, 12];
+    for (let i = 0; i < 4; i++) {
+      const side = gpuX[i] < 0 ? -1 : 1;
+      const gpu = createGPU(side);
+      const displayX = 45 + (i - 1.5) * 10;
+      const installStart = 82.2 + i * 0.8;
+      const installEnd = installStart + 2.0;
+      const unit = makeUnit(
+        gpu,
+        [displayX, 18, 35], [0, 0, 0],
+        [gpuX[i], 13.5, 6], [0, 0, 0],
+        20, 24.5, installStart, installEnd, 15, 0
+      );
+      gpuUnits.push(unit);
+    }
+
+    // AIO radiator
+    const radiator = createRadiator();
+    const radiatorUnit = makeUnit(
+      radiator,
+      [45, 18, 35], [0, Math.PI / 4, 0],
+      [0, 15, 24], [0, 0, 0],
+      24.5, 28.5, 67.2, 70.0, 15, 0.05
+    );
+
+    // AIO pump
+    const pump = createPump();
+    const pumpUnit = makeUnit(
+      pump,
+      [45, 25, 42], [0, Math.PI / 2, 0],
+      [0, 10.5, -11], [0, 0, 0],
+      24.5, 28.5, 69.5, 72.0, 10, 0.2
+    );
+
+    // PSU
+    const psu = createPSU();
+    const psuUnit = makeUnit(
+      psu,
+      [45, 15, 35], [0, 0, 0],
+      [0, 4.5, -20], [0, 0, 0],
+      28.5, 32, 78.2, 80.5, 10, 0.1
+    );
+
+    // Front case fans
+    const frontFanUnits = [];
+    const frontFanX = [-15, -9, -3, 3, 9, 15];
+    for (let i = 0; i < 6; i++) {
+      const fan = createFan(5, 1.5);
+      const displayX = 45 + (i - 2.5) * 7;
+      const installStart = 73.2 + i * 0.4;
+      const installEnd = installStart + 1.0;
+      const unit = makeUnit(
+        fan,
+        [displayX, 18, 35], [0, 0, 0],
+        [frontFanX[i], 4, 25.5], [0, 0, 0],
+        36, 40.5, installStart, installEnd, 8, 0
+      );
+      frontFanUnits.push(unit);
+    }
+
+    // Rear exhaust fan
+    const rearFan = createFan(7, 1.5);
+    const rearFanUnit = makeUnit(
+      rearFan,
+      [45, 18, 42], [0, 0, 0],
+      [0, 12, -25.5], [0, Math.PI, 0],
+      36, 40.5, 76.0, 77.0, 10, 0
+    );
+
+    // Fan hubs
+    const hubUnits = [];
+    const hubFinal = [[-18, 2.5, 18], [18, 2.5, -18]];
+    for (let i = 0; i < 2; i++) {
+      const hub = createHub();
+      const displayX = 45 + (i - 0.5) * 10;
+      const installStart = 76.2 + i * 0.8;
+      const installEnd = installStart + 1.0;
+      const unit = makeUnit(
+        hub,
+        [displayX, 18, 35], [0, 0, 0],
+        hubFinal[i], [0, 0, 0],
+        40.5, 43.5, installStart, installEnd, 8, 0
+      );
+      hubUnits.push(unit);
+    }
+
+    // ============================================================
+    //  AIO TUBES
+    // ============================================================
+    function createAioTubes() {
+      const tubeMat = matRubber;
+      const pointsLeft = [
+        new THREE.Vector3(-18, 15, 25.5),
+        new THREE.Vector3(-23, 18, 18),
+        new THREE.Vector3(-21, 16, 0),
+        new THREE.Vector3(-10, 12, -8),
+        new THREE.Vector3(-2.5, 10.5, -10)
+      ];
+      const pointsRight = pointsLeft.map(p => new THREE.Vector3(-p.x, p.y, p.z));
+      const curves = [
+        new THREE.CatmullRomCurve3(pointsLeft),
+        new THREE.CatmullRomCurve3(pointsRight)
+      ];
+      curves.forEach(curve => {
+        const geo = new THREE.TubeGeometry(curve, 64, 0.6, 8, false);
+        geo.setDrawRange(0, 0);
+        const mesh = new THREE.Mesh(geo, tubeMat);
+        mesh.visible = false;
+        serverGroup.add(mesh);
+        aioTubes.push({ mesh, start: 70.5, end: 73.0 });
+      });
+    }
+    createAioTubes();
+
+    // ============================================================
+    //  CABLES
+    // ============================================================
+    function createCable(points, color, start, end, radius = 0.25) {
+      const curve = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(p[0], p[1], p[2])));
+      const geo = new THREE.TubeGeometry(curve, 64, radius, 8, false);
+      geo.setDrawRange(0, 0);
+      const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.8, metalness: 0.1 });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.visible = false;
+      serverGroup.add(mesh);
+      cables.push({ mesh, start, end });
+    }
+
+    createCable([[-5, 7.5, -20], [-8, 10, -18], [5, 9, -16], [15, 8.5, -14]], 0xff2222, 88.2, 89.8, 0.35);
+    createCable([[5, 7.5, -20], [3, 9, -18], [0, 9.5, -14], [0, 9.5, -11]], 0x111111, 88.4, 90.0, 0.35);
+    createCable([[0, 7.5, -20], [-5, 9, -18], [-12, 18, -1]], 0xffaa00, 88.6, 90.2, 0.25);
+    createCable([[0, 7.5, -20], [-2, 9, -18], [-4, 18, -1]], 0xffaa00, 88.8, 90.4, 0.25);
+    createCable([[0, 7.5, -20], [2, 9, -18], [4, 18, -1]], 0xffaa00, 89.0, 90.6, 0.25);
+    createCable([[0, 7.5, -20], [5, 9, -18], [12, 18, -1]], 0xffaa00, 89.2, 90.8, 0.25);
+    createCable([[0, 4, 24], [5, 6, 18], [8, 8, 0], [10, 8.5, -14]], 0x0055ff, 89.4, 91.0, 0.2);
+    createCable([[-18, 2.5, 18], [-15, 6, 10], [-10, 8.5, -14]], 0x111111, 89.6, 91.2, 0.2);
+    createCable([[18, 2.5, -18], [15, 6, -10], [10, 8.5, -14]], 0x111111, 89.8, 91.4, 0.2);
+
+    // ============================================================
+    //  POWER LIGHTS
+    // ============================================================
+    addPowerLight(0x00ff88, new THREE.Vector3(0, 4, 24), 8);
+    addPowerLight(0x0055ff, new THREE.Vector3(0, 12, -11), 10);
+    addPowerLight(0x00ff88, new THREE.Vector3(0, 18, 6), 12);
+    addPowerLight(0x0055ff, new THREE.Vector3(0, 12, -24), 8);
+
+    bootFlash = new THREE.PointLight(0xffffff, 0, 60, 2);
+    bootFlash.position.set(0, 15, 0);
+    serverGroup.add(bootFlash);
+
+    // ============================================================
+    //  STEPS / TIMELINE
+    // ============================================================
+    const DISPLAY = DISPLAY_CENTER;
+
+    const steps = [
+      {
+        id: 'chassis-pres', start: 0, end: 8, type: 'presentation',
+        kicker: 'PART 01', title: 'Chassis', name: 'SilverStone RM52', spec: '5U rackmount server case',
+        focus: new THREE.Vector3(0, 10, 0),
+        camera: { target: new THREE.Vector3(0, 10, 0), radius: 95, height: 45, angleStart: 0.6, angleSpeed: 0.08 }
+      },
+      {
+        id: 'mainboard-pres', start: 8, end: 12.5, type: 'presentation',
+        kicker: 'PART 02', title: 'Mainboard', name: 'ASUS Pro WS WRX90E-SAGE SE', spec: 'EEB · socket sTR5 · 7× PCIe 5.0 x16',
+        focus: DISPLAY.clone(),
+        camera: { target: DISPLAY.clone(), radius: 45, height: 25, angleStart: 1.0, angleSpeed: 0.15 }
+      },
+      {
+        id: 'cpu-pres', start: 12.5, end: 16, type: 'presentation',
+        kicker: 'PART 03', title: 'CPU', name: 'AMD Ryzen Threadripper PRO 9965WX', spec: '24 cores / 48 threads',
+        focus: DISPLAY.clone(),
+        camera: { target: DISPLAY.clone(), radius: 35, height: 20, angleStart: 1.5, angleSpeed: 0.2 }
+      },
+      {
+        id: 'memory-pres', start: 16, end: 20, type: 'presentation',
+        kicker: 'PART 04', title: 'Memory', name: '8× 32 GB DDR5-5600 ECC RDIMM', spec: '256 GB · all 8 channels populated',
+        focus: DISPLAY.clone(),
+        camera: { target: DISPLAY.clone(), radius: 40, height: 22, angleStart: 2.0, angleSpeed: 0.15 }
+      },
+      {
+        id: 'gpus-pres', start: 20, end: 24.5, type: 'presentation',
+        kicker: 'PART 05', title: 'GPUs', name: '4× NVIDIA RTX PRO 6000 Blackwell Max-Q', spec: '96 GB each · 384 GB VRAM total',
+        focus: DISPLAY.clone(),
+        camera: { target: DISPLAY.clone(), radius: 55, height: 30, angleStart: 2.5, angleSpeed: 0.12 }
+      },
+      {
+        id: 'aio-pres', start: 24.5, end: 28.5, type: 'presentation',
+        kicker: 'PART 06', title: 'CPU cooling', name: 'SilverStone XE360-TR5', spec: '360 mm AIO liquid cooler',
+        focus: DISPLAY.clone(),
+        camera: { target: DISPLAY.clone(), radius: 50, height: 25, angleStart: 3.0, angleSpeed: 0.15 }
+      },
+      {
+        id: 'psu-pres', start: 28.5, end: 32, type: 'presentation',
+        kicker: 'PART 07', title: 'Power supply', name: 'Seasonic PRIME PX-2200', spec: '2200 W',
+        focus: DISPLAY.clone(),
+        camera: { target: DISPLAY.clone(), radius: 40, height: 20, angleStart: 3.5, angleSpeed: 0.18 }
+      },
+      {
+        id: 'storage-pres', start: 32, end: 36, type: 'presentation',
+        kicker: 'PART 08', title: 'Storage', name: 'Samsung 990 PRO 1 TB · Samsung 990 2 TB · Crucial T705 4 TB', spec: 'three M.2 NVMe SSDs',
+        focus: DISPLAY.clone(),
+        camera: { target: DISPLAY.clone(), radius: 35, height: 20, angleStart: 4.0, angleSpeed: 0.2 }
+      },
+      {
+        id: 'fans-pres', start: 36, end: 40.5, type: 'presentation',
+        kicker: 'PART 09', title: 'Fans', name: '6× Noctua NF-F12 industrialPPC-3000 PWM · 1× Noctua NF-A14 industrialPPC-3000 PWM', spec: 'front intake · rear exhaust',
+        focus: DISPLAY.clone(),
+        camera: { target: DISPLAY.clone(), radius: 50, height: 25, angleStart: 4.5, angleSpeed: 0.12 }
+      },
+      {
+        id: 'hubs-pres', start: 40.5, end: 43.5, type: 'presentation',
+        kicker: 'PART 10', title: 'Fan distribution', name: '2× Arctic Case Fan Hub', spec: 'fan distribution',
+        focus: DISPLAY.clone(),
+        camera: { target: DISPLAY.clone(), radius: 30, height: 18, angleStart: 5.0, angleSpeed: 0.2 }
+      },
+      {
+        id: 'open-chassis', start: 43.5, end: 47.5, type: 'assembly',
+        kicker: 'ASSEMBLY', title: 'Open chassis', name: 'SilverStone RM52', spec: '5U rackmount server case',
+        focus: new THREE.Vector3(0, 10, 0),
+        camera: { target: new THREE.Vector3(0, 10, 0), radius: 100, height: 50, angleStart: 0.8, angleSpeed: 0.05 }
+      },
+      {
+        id: 'mainboard-install', start: 47.5, end: 53, type: 'assembly',
+        kicker: 'ASSEMBLY', title: 'Mainboard', name: 'ASUS Pro WS WRX90E-SAGE SE', spec: 'EEB · socket sTR5',
+        focus: new THREE.Vector3(0, 8, 0),
+        camera: { target: new THREE.Vector3(0, 8, 0), radius: 60, height: 35, angleStart: 0.8, angleSpeed: 0.08 }
+      },
+      {
+        id: 'cpu-install', start: 53, end: 57, type: 'assembly',
+        kicker: 'ASSEMBLY', title: 'CPU', name: 'AMD Ryzen Threadripper PRO 9965WX', spec: '24 cores / 48 threads',
+        focus: new THREE.Vector3(0, 9, -11),
+        camera: { target: new THREE.Vector3(0, 9, -11), radius: 35, height: 25, angleStart: 1.2, angleSpeed: 0.1 }
+      },
+      {
+        id: 'ram-install', start: 57, end: 63, type: 'assembly',
+        kicker: 'ASSEMBLY', title: 'Memory', name: '8× 32 GB DDR5-5600 ECC RDIMM', spec: '256 GB · all 8 channels',
+        focus: new THREE.Vector3(0, 10, -11),
+        camera: { target: new THREE.Vector3(0, 10, -11), radius: 40, height: 30, angleStart: 1.6, angleSpeed: 0.08 }
+      },
+      {
+        id: 'm2-install', start: 63, end: 67, type: 'assembly',
+        kicker: 'ASSEMBLY', title: 'Storage', name: '3× M.2 NVMe SSDs', spec: 'Samsung 990 PRO · Samsung 990 · Crucial T705',
+        focus: new THREE.Vector3(0, 8, 8),
+        camera: { target: new THREE.Vector3(0, 8, 8), radius: 45, height: 40, angleStart: 2.0, angleSpeed: 0.1 }
+      },
+      {
+        id: 'aio-install', start: 67, end: 73, type: 'assembly',
+        kicker: 'ASSEMBLY', title: 'CPU cooling', name: 'SilverStone XE360-TR5', spec: '360 mm AIO liquid cooler',
+        focus: new THREE.Vector3(0, 12, 15),
+        camera: { target: new THREE.Vector3(0, 12, 15), radius: 60, height: 30, angleStart: 0.8, angleSpeed: 0.08 }
+      },
+      {
+        id: 'fans-install', start: 73, end: 78, type: 'assembly',
+        kicker: 'ASSEMBLY', title: 'Fans & hubs', name: '6× front intake · 1× rear exhaust · 2× Arctic Fan Hub', spec: 'case airflow & distribution',
+        focus: new THREE.Vector3(0, 4, 20),
+        camera: { target: new THREE.Vector3(0, 4, 20), radius: 60, height: 30, angleStart: 0.0, angleSpeed: 0.1 }
+      },
+      {
+        id: 'psu-install', start: 78, end: 82, type: 'assembly',
+        kicker: 'ASSEMBLY', title: 'Power supply', name: 'Seasonic PRIME PX-2200', spec: '2200 W',
+        focus: new THREE.Vector3(0, 5, -20),
+        camera: { target: new THREE.Vector3(0, 5, -20), radius: 50, height: 30, angleStart: 3.5, angleSpeed: 0.1 }
+      },
+      {
+        id: 'gpus-install', start: 82, end: 88, type: 'assembly',
+        kicker: 'ASSEMBLY', title: 'GPUs', name: '4× NVIDIA RTX PRO 6000 Blackwell Max-Q', spec: '96 GB each · 384 GB VRAM',
+        focus: new THREE.Vector3(0, 14, 6),
+        camera: { target: new THREE.Vector3(0, 14, 6), radius: 65, height: 40, angleStart: 0.8, angleSpeed: 0.08 }
+      },
+      {
+        id: 'cables', start: 88, end: 93, type: 'assembly',
+        kicker: 'ASSEMBLY', title: 'Cables', name: 'Power · data · fan distribution', spec: 'final installation',
+        focus: new THREE.Vector3(0, 10, 0),
+        camera: { target: new THREE.Vector3(0, 10, 0), radius: 80, height: 45, angleStart: 1.2, angleSpeed: 0.06 }
+      },
+      {
+        id: 'lid-close', start: 93, end: 97, type: 'finale',
+        kicker: 'FINALE', title: 'Lid close', name: 'SilverStone RM52', spec: '5U rackmount server case',
+        focus: new THREE.Vector3(0, 12, 0),
+        camera: { target: new THREE.Vector3(0, 12, 0), radius: 90, height: 50, angleStart: 0.6, angleSpeed: 0.08 }
+      },
+      {
+        id: 'power-on', start: 97, end: 99, type: 'finale',
+        kicker: 'FINALE', title: 'Power on', name: 'Cerebro', spec: '4× RTX PRO 6000 · 384 GB VRAM · 256 GB RAM',
+        focus: new THREE.Vector3(0, 12, 0),
+        camera: { target: new THREE.Vector3(0, 12, 0), radius: 60, height: 30, angleStart: 0.8, angleSpeed: 0.1 }
+      },
+      {
+        id: 'finale', start: 99, end: 110, type: 'finale',
+        kicker: 'CEREBRO', title: 'Cerebro', name: '4× RTX PRO 6000 · 384 GB VRAM · 256 GB RAM', spec: 'finished · auto-rotating',
+        focus: new THREE.Vector3(0, 12, 0),
+        camera: { target: new THREE.Vector3(0, 12, 0), radius: 70, height: 35, angleStart: 1.0, angleSpeed: 0.03 }
+      }
+    ];
+
+    function getCurrentStep(time) {
+      for (const step of steps) {
+        if (time >= step.start && time < step.end) return step;
+      }
+      return steps[steps.length - 1];
+    }
+
+    // ============================================================
+    //  AUDIO ENGINE
+    // ============================================================
+    class AudioEngine {
+      constructor() {
+        this.ctx = null;
+        this.master = null;
+        this.muted = false;
+        this.fanHum = null;
+        this.ambient = null;
+      }
+
+      init() {
+        if (this.ctx) {
+          if (this.ctx.state === 'suspended') this.ctx.resume();
+          return;
+        }
+        this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+        this.master = this.ctx.createGain();
+        this.master.gain.value = this.muted ? 0 : 1;
+        this.master.connect(this.ctx.destination);
+        this.startAmbient();
+      }
+
+      setMuted(muted) {
+        this.muted = muted;
+        if (this.master && this.ctx) {
+          this.master.gain.setTargetAtTime(muted ? 0 : 1, this.ctx.currentTime, 0.05);
+        }
+      }
+
+      startAmbient() {
+        const ctx = this.ctx;
+        const gain = ctx.createGain();
+        gain.gain.value = 0.02;
+        gain.connect(this.master);
+
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.value = 400;
+        filter.connect(gain);
+
+        const osc1 = ctx.createOscillator();
+        osc1.type = 'sine';
+        osc1.frequency.value = 55;
+        osc1.connect(filter);
+
+        const osc2 = ctx.createOscillator();
+        osc2.type = 'sine';
+        osc2.frequency.value = 82.5;
+        osc2.connect(filter);
+
+        const osc3 = ctx.createOscillator();
+        osc3.type = 'triangle';
+        osc3.frequency.value = 110;
+        osc3.connect(filter);
+
+        osc1.start(); osc2.start(); osc3.start();
+        this.ambient = { gain, osc1, osc2, osc3 };
+      }
+
+      stopAmbient() {
+        if (this.ambient) {
+          this.ambient.gain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.1);
+          setTimeout(() => {
+            try {
+              this.ambient.osc1.stop();
+              this.ambient.osc2.stop();
+              this.ambient.osc3.stop();
+            } catch (e) {}
+          }, 300);
+          this.ambient = null;
+        }
+      }
+
+      playClick(volume = 0.2) {
+        if (!this.ctx) return;
+        const ctx = this.ctx;
+        const now = ctx.currentTime;
+
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(1200, now);
+        osc.frequency.exponentialRampToValueAtTime(200, now + 0.04);
+        gain.gain.setValueAtTime(volume, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+        osc.connect(gain);
+        gain.connect(this.master);
+        osc.start(now);
+        osc.stop(now + 0.1);
+
+        const noise = ctx.createBufferSource();
+        const buffer = ctx.createBuffer(1, ctx.sampleRate * 0.05, ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+        noise.buffer = buffer;
+        const noiseGain = ctx.createGain();
+        noiseGain.gain.setValueAtTime(volume * 0.5, now);
+        noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+        noise.connect(noiseGain);
+        noiseGain.connect(this.master);
+        noise.start(now);
+      }
+
+      playThunk(volume = 0.5) {
+        if (!this.ctx) return;
+        const ctx = this.ctx;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(80, now);
+        osc.frequency.exponentialRampToValueAtTime(30, now + 0.2);
+        gain.gain.setValueAtTime(volume, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+        osc.connect(gain);
+        gain.connect(this.master);
+        osc.start(now);
+        osc.stop(now + 0.35);
+        this.playClick(volume * 0.4);
+      }
+
+      playServo(volume = 0.1, duration = 0.5) {
+        if (!this.ctx) return;
+        const ctx = this.ctx;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(120, now);
+        osc.frequency.linearRampToValueAtTime(300, now + duration);
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.value = 600;
+        filter.Q.value = 2;
+        gain.gain.setValueAtTime(0, now);
+        gain.gain.linearRampToValueAtTime(volume, now + 0.05);
+        gain.gain.setValueAtTime(volume, now + duration - 0.05);
+        gain.gain.linearRampToValueAtTime(0, now + duration);
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.master);
+        osc.start(now);
+        osc.stop(now + duration + 0.1);
+      }
+
+      playWhoosh(volume = 0.1) {
+        if (!this.ctx) return;
+        const ctx = this.ctx;
+        const now = ctx.currentTime;
+        const noise = ctx.createBufferSource();
+        const buffer = ctx.createBuffer(1, ctx.sampleRate * 0.5, ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * 0.5;
+        noise.buffer = buffer;
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(200, now);
+        filter.frequency.exponentialRampToValueAtTime(2000, now + 0.4);
+        filter.Q.value = 1;
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(0, now);
+        gain.gain.linearRampToValueAtTime(volume, now + 0.1);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.master);
+        noise.start(now);
+        noise.stop(now + 0.6);
+      }
+
+      playBoot() {
+        if (!this.ctx) return;
+        const ctx = this.ctx;
+        const now = ctx.currentTime;
+
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(60, now);
+        osc.frequency.exponentialRampToValueAtTime(20, now + 0.5);
+        gain.gain.setValueAtTime(0.6, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
+        osc.connect(gain);
+        gain.connect(this.master);
+        osc.start(now);
+        osc.stop(now + 0.7);
+
+        const sweep = ctx.createOscillator();
+        const sweepGain = ctx.createGain();
+        sweep.type = 'sawtooth';
+        sweep.frequency.setValueAtTime(200, now + 0.1);
+        sweep.frequency.exponentialRampToValueAtTime(1200, now + 0.8);
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(500, now + 0.1);
+        filter.frequency.exponentialRampToValueAtTime(3000, now + 0.8);
+        sweepGain.gain.setValueAtTime(0, now + 0.1);
+        sweepGain.gain.linearRampToValueAtTime(0.15, now + 0.2);
+        sweepGain.gain.exponentialRampToValueAtTime(0.001, now + 1.0);
+        sweep.connect(filter);
+        filter.connect(sweepGain);
+        sweepGain.connect(this.master);
+        sweep.start(now + 0.1);
+        sweep.stop(now + 1.1);
+
+        const notes = [220, 330, 440, 660];
+        notes.forEach((freq, i) => {
+          const t = now + 0.3 + i * 0.15;
+          const o = ctx.createOscillator();
+          const g = ctx.createGain();
+          o.type = 'sine';
+          o.frequency.value = freq;
+          g.gain.setValueAtTime(0, t);
+          g.gain.linearRampToValueAtTime(0.15, t + 0.02);
+          g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+          o.connect(g);
+          g.connect(this.master);
+          o.start(t);
+          o.stop(t + 0.35);
+        });
+      }
+
+      startFanHum() {
+        if (!this.ctx || this.fanHum) return;
+        const ctx = this.ctx;
+        const now = ctx.currentTime;
+
+        const noise = ctx.createBufferSource();
+        const buffer = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+        noise.buffer = buffer;
+        noise.loop = true;
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.value = 400;
+        filter.Q.value = 0.7;
+        const gain = ctx.createGain();
+        gain.gain.value = 0;
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.master);
+        noise.start(now);
+        gain.gain.setTargetAtTime(0.08, now, 1.5);
+
+        const osc = ctx.createOscillator();
+        const oscGain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = 60;
+        oscGain.gain.value = 0;
+        osc.connect(oscGain);
+        oscGain.connect(this.master);
+        osc.start(now);
+        oscGain.gain.setTargetAtTime(0.03, now, 2.0);
+
+        this.fanHum = { noise, gain, filter, osc, oscGain };
+      }
+
+      stopFanHum() {
+        if (!this.fanHum) return;
+        const now = this.ctx.currentTime;
+        this.fanHum.gain.gain.setTargetAtTime(0, now, 0.2);
+        this.fanHum.oscGain.gain.setTargetAtTime(0, now, 0.2);
+        setTimeout(() => {
+          try {
+            this.fanHum.noise.stop();
+            this.fanHum.osc.stop();
+          } catch (e) {}
+          this.fanHum = null;
+        }, 500);
+      }
+    }
+
+    const audio = new AudioEngine();
+
+    // ============================================================
+    //  AUDIO EVENTS
+    // ============================================================
+    function addAudioEvent(time, type, data = {}) {
+      audioEvents.push({ time, type, data, triggered: false });
+    }
+
+    // Presentation sounds
+    steps.forEach(step => {
+      if (step.type === 'presentation') {
+        addAudioEvent(step.start + 0.3, 'appear');
+        addAudioEvent(step.end - 0.5, 'disappear');
+      }
+    });
+
+    // Unit install sounds
+    allUnits.forEach(unit => {
+      const isHeavy = unit.object.name === 'gpu' || unit.object.name === 'psu' || unit.object.name === 'radiator';
+      const isFan = unit.object.name === 'fan' || unit.object.name === 'hub';
+      if (isFan) {
+        addAudioEvent(unit.installStart, 'servo');
+      }
+      addAudioEvent(unit.installEnd - 0.1, 'lock', { heavy: isHeavy });
+    });
+
+    // Mainboard screws
+    addAudioEvent(48.0, 'screw');
+    addAudioEvent(48.5, 'screw');
+    addAudioEvent(49.0, 'screw');
+
+    // PSU screws
+    addAudioEvent(78.4, 'screw');
+
+    // Cover open/close
+    addAudioEvent(43.5, 'servo');
+    addAudioEvent(93.0, 'servo');
+    addAudioEvent(96.5, 'thunk');
+
+    // Cables
+    cables.forEach(cable => {
+      addAudioEvent(cable.start, 'servo');
+    });
+
+    // Power on
+    addAudioEvent(97.0, 'boot');
+    addAudioEvent(97.0, 'fanHum');
+    addAudioEvent(97.2, 'flash');
+
+    // Intro whoosh
+    addAudioEvent(0.2, 'whoosh');
+
+    // ============================================================
+    //  UI ELEMENTS
+    // ============================================================
+    const startOverlay = document.getElementById('start-overlay');
+    const startButton = document.getElementById('start-button');
+    const muteButton = document.getElementById('mute-button');
+    const replayButton = document.getElementById('replay-button');
+    const infoKicker = document.getElementById('info-kicker');
+    const infoTitle = document.getElementById('info-title');
+    const infoSpec = document.getElementById('info-spec');
+    const infoFull = document.getElementById('info-full');
+    const progressBar = document.getElementById('progress-bar');
+    const floatingTag = document.getElementById('floating-tag');
+    const tagName = floatingTag.querySelector('.tag-name');
+    const tagSpec = floatingTag.querySelector('.tag-spec');
+    const titleCard = document.getElementById('title-card');
+
+    // ============================================================
+    //  UPDATE FUNCTIONS
+    // ============================================================
+    function updateCover(time) {
+      const closed = cover.userData.closed;
+      const lid = cover.userData.lid;
+      const left = cover.userData.leftPanel;
+      const right = cover.userData.rightPanel;
+
+      let open = 0;
+      if (time < 43.5) open = 0;
+      else if (time < 47.5) open = smoothstep(43.5, 47.5, time);
+      else if (time < 93) open = 1;
+      else if (time < 97) open = 1 - smoothstep(93, 97, time);
+      else open = 0;
+
+      lid.position.y = closed.lidPos.y + open * 40;
+      lid.position.z = closed.lidPos.z - open * 10;
+      lid.rotation.x = open * 0.3;
+
+      left.position.x = closed.leftPos.x - open * 40;
+      left.rotation.y = open * 0.2;
+
+      right.position.x = closed.rightPos.x + open * 40;
+      right.rotation.y = -open * 0.2;
+
+      cover.visible = open < 0.98;
+    }
+
+    function updateUnits(time) {
+      allUnits.forEach(unit => {
+        const obj = unit.object;
+        let visible = false;
+        let s = 1;
+        const pos = new THREE.Vector3();
+        const quat = new THREE.Quaternion();
+
+        if (time < unit.presentStart) {
+          visible = false;
+        } else if (time < unit.presentEnd) {
+          visible = true;
+          const appear = smoothstep(0, 0.8, time - unit.presentStart);
+          const disappear = 1 - smoothstep(unit.presentEnd - 0.8, unit.presentEnd, time);
+          s = appear * disappear;
+          pos.copy(unit.displayPos);
+          pos.y += Math.sin(time * 1.5 + unit.phase) * 0.2;
+          const euler = new THREE.Euler().copy(unit.displayRot);
+          euler.y += time * unit.spinSpeed;
+          quat.setFromEuler(euler);
+        } else if (time < unit.installStart) {
+          visible = false;
+        } else if (time < unit.installEnd) {
+          visible = true;
+          const rawP = (time - unit.installStart) / (unit.installEnd - unit.installStart);
+          const p = smoothstep(0, 1, rawP);
+          const appear = smoothstep(0, 0.15, rawP);
+          s = appear;
+          pos.copy(unit.displayPos).lerp(unit.finalPos, p);
+          pos.y += Math.sin(p * Math.PI) * unit.arcHeight;
+          quat.copy(unit.displayQuat).slerp(unit.finalQuat, p);
+        } else {
+          visible = true;
+          s = 1;
+          pos.copy(unit.finalPos);
+          quat.copy(unit.finalQuat);
+        }
+
+        obj.visible = visible;
+        if (visible) {
+          obj.position.copy(pos);
+          obj.quaternion.copy(quat);
+          obj.scale.setScalar(s);
+        }
+      });
+    }
+
+    function updateReveals(time) {
+      aioTubes.forEach(tube => {
+        if (time >= tube.start && time < tube.end) {
+          tube.mesh.visible = true;
+          const p = (time - tube.start) / (tube.end - tube.start);
+          const count = tube.mesh.geometry.index.count;
+          tube.mesh.geometry.setDrawRange(0, Math.floor(count * p));
+        } else if (time >= tube.end) {
+          tube.mesh.visible = true;
+          tube.mesh.geometry.setDrawRange(0, tube.mesh.geometry.index.count);
+        } else {
+          tube.mesh.visible = false;
+        }
+      });
+
+      cables.forEach(cable => {
+        if (time >= cable.start && time < cable.end) {
+          cable.mesh.visible = true;
+          const p = (time - cable.start) / (cable.end - cable.start);
+          const count = cable.mesh.geometry.index.count;
+          cable.mesh.geometry.setDrawRange(0, Math.floor(count * p));
+        } else if (time >= cable.end) {
+          cable.mesh.visible = true;
+          cable.mesh.geometry.setDrawRange(0, cable.mesh.geometry.index.count);
+        } else {
+          cable.mesh.visible = false;
+        }
+      });
+    }
+
+    function updatePower(time) {
+      let powerProgress = 0;
+      if (time >= 97) {
+        powerProgress = smoothstep(97, 98.5, time);
+      }
+
+      ledMaterials.forEach((led, i) => {
+        let intensity = led.target * powerProgress;
+        if (powerProgress > 0.5) {
+          intensity *= 1 + Math.sin(time * 4 + i * 1.7) * 0.15;
+        }
+        led.mat.emissiveIntensity = intensity;
+      });
+
+      powerLights.forEach(light => {
+        light.intensity = light.userData.baseIntensity * powerProgress;
+      });
+
+      if (time >= 97 && time < 99) {
+        const flash = Math.exp(-Math.pow(time - 97.5, 2) / 0.05) * 20;
+        bootFlash.intensity = flash;
+      } else {
+        bootFlash.intensity = 0;
+      }
+    }
+
+    function updateFans(delta, time) {
+      let targetSpeed = 0;
+      if (time >= 97) targetSpeed = 18;
+      fanSpeed += (targetSpeed - fanSpeed) * Math.min(1, delta * 1.5);
+      allFans.forEach(blades => {
+        blades.rotation.z += fanSpeed * delta;
+      });
+    }
+
+    function updateCamera(time, delta) {
+      if (!autoCam) return;
+      if (time >= 99) {
+        autoCam = false;
+        controls.enableDamping = true;
+        return;
+      }
+
+      const step = getCurrentStep(time);
+      const cam = step.camera;
+      const angle = cam.angleStart + (time - step.start) * cam.angleSpeed;
+      const desiredPos = new THREE.Vector3(
+        cam.target.x + Math.cos(angle) * cam.radius,
+        cam.target.y + cam.height,
+        cam.target.z + Math.sin(angle) * cam.radius
+      );
+      const desiredTarget = cam.target.clone();
+
+      const factor = 1 - Math.exp(-delta * 3.0);
+      camera.position.lerp(desiredPos, factor);
+      controls.target.lerp(desiredTarget, factor);
+      camera.lookAt(controls.target);
+      controls.update();
+    }
+
+    function updateInfoCard(step) {
+      if (currentStepId === step.id) return;
+      currentStepId = step.id;
+
+      infoKicker.textContent = step.kicker || (step.type === 'presentation' ? 'PRESENTATION' : step.type === 'assembly' ? 'ASSEMBLY' : 'FINALE');
+      infoTitle.textContent = step.title;
+      infoSpec.textContent = step.name;
+      infoFull.textContent = step.spec;
+
+      const card = document.getElementById('info-card');
+      card.style.animation = 'none';
+      void card.offsetWidth;
+      card.style.animation = 'fadeInCard 0.4s ease';
+    }
+
+    function updateFloatingTag(step, time) {
+      if (step.type === 'presentation' && time >= step.start && time < step.end) {
+        const projected = step.focus.clone().project(camera);
+        if (projected.z < 1) {
+          const x = (projected.x * 0.5 + 0.5) * window.innerWidth;
+          const y = (-projected.y * 0.5 + 0.5) * window.innerHeight;
+          floatingTag.style.display = 'block';
+          floatingTag.style.left = x + 'px';
+          floatingTag.style.top = y + 'px';
+          tagName.textContent = step.name;
+          tagSpec.textContent = step.spec;
+        } else {
+          floatingTag.style.display = 'none';
+        }
+      } else {
+        floatingTag.style.display = 'none';
+      }
+    }
+
+    function triggerAudio(event) {
+      if (!audio.ctx) return;
+      switch (event.type) {
+        case 'appear': audio.playWhoosh(0.06); break;
+        case 'disappear': audio.playWhoosh(0.04); break;
+        case 'lock': audio.playClick(0.25); if (event.data.heavy) audio.playThunk(0.4); break;
+        case 'thunk': audio.playThunk(0.6); break;
+        case 'servo': audio.playServo(0.08, 0.4); break;
+        case 'screw': audio.playClick(0.15); break;
+        case 'boot': audio.playBoot(); break;
+        case 'fanHum': audio.startFanHum(); break;
+        case 'whoosh': audio.playWhoosh(0.1); break;
+        case 'flash': break;
+      }
+    }
+
+    function checkAudioEvents(time) {
+      audioEvents.forEach(ev => {
+        if (!ev.triggered && time >= ev.time) {
+          ev.triggered = true;
+          triggerAudio(ev);
+        }
+      });
+    }
+
+    // ============================================================
+    //  RESET / REPLAY
+    // ============================================================
+    function resetSequence() {
+      sequenceTime = 0;
+      playing = true;
+      autoCam = true;
+      controls.enableDamping = false;
+      controls.reset();
+
+      serverGroup.rotation.y = 0;
+      fanSpeed = 0;
+
+      audio.stopFanHum();
+
+      audioEvents.forEach(ev => ev.triggered = false);
+
+      allUnits.forEach(unit => {
+        unit.object.visible = false;
+        unit.object.scale.setScalar(1);
+      });
+
+      aioTubes.forEach(tube => {
+        tube.mesh.visible = false;
+        tube.mesh.geometry.setDrawRange(0, 0);
+      });
+
+      cables.forEach(cable => {
+        cable.mesh.visible = false;
+        cable.mesh.geometry.setDrawRange(0, 0);
+      });
+
+      ledMaterials.forEach(led => {
+        led.mat.emissiveIntensity = 0;
+      });
+
+      powerLights.forEach(light => light.intensity = 0);
+      bootFlash.intensity = 0;
+
+      titleCard.classList.remove('visible');
+      floatingTag.style.display = 'none';
+      currentStepId = null;
+
+      const step = getCurrentStep(0);
+      updateInfoCard(step);
+      progressBar.style.width = '0%';
+
+      updateCover(0);
+      updateUnits(0);
+      updateReveals(0);
+      updatePower(0);
+    }
+
+    // ============================================================
+    //  START / UI EVENTS
+    // ============================================================
+    startButton.addEventListener('click', () => {
+      audio.init();
+      audio.ctx.resume();
+      startOverlay.classList.add('hidden');
+      playing = true;
+      sequenceTime = 0;
+      autoCam = true;
+      controls.enableDamping = false;
+      controls.reset();
+      lastFrameTime = performance.now();
+      currentStepId = null;
+      updateInfoCard(getCurrentStep(0));
+    });
+
+    muteButton.addEventListener('click', () => {
+      muted = !muted;
+      audio.setMuted(muted);
+      muteButton.textContent = muted ? 'MUTED' : 'SOUND ON';
+    });
+
+    replayButton.addEventListener('click', () => {
+      if (!playing) return;
+      resetSequence();
+    });
+
+    // ============================================================
+    //  ANIMATION LOOP
+    // ============================================================
+    function animate(currentTime) {
+      requestAnimationFrame(animate);
+
+      const delta = Math.min((currentTime - lastFrameTime) / 1000, 0.1);
+      lastFrameTime = currentTime;
+
+      if (playing) {
+        sequenceTime += delta;
+        if (sequenceTime > TOTAL_DURATION) {
+          sequenceTime = TOTAL_DURATION;
+        }
+
+        checkAudioEvents(sequenceTime);
+
+        updateCover(sequenceTime);
+        updateUnits(sequenceTime);
+        updateReveals(sequenceTime);
+        updatePower(sequenceTime);
+
+        updateFans(delta, sequenceTime);
+
+        const step = getCurrentStep(sequenceTime);
+        updateInfoCard(step);
+        updateFloatingTag(step, sequenceTime);
+
+        progressBar.style.width = ((sequenceTime / TOTAL_DURATION) * 100) + '%';
+
+        if (sequenceTime >= 99) {
+          titleCard.classList.add('visible');
+        } else {
+          titleCard.classList.remove('visible');
+        }
+
+        // Slow server rotation after finale
+        if (sequenceTime >= 99) {
+          serverGroup.rotation.y += delta * 0.08;
+        }
+      } else {
+        // Idle background before start
+        updateFans(delta, 0);
+      }
+
+      updateCamera(sequenceTime, delta);
+
+      // Subtle particle drift
+      particles.rotation.y += delta * 0.005;
+
+      renderer.render(scene, camera);
+    }
+
+    // ============================================================
+    //  RESIZE
+    // ============================================================
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // Initial state
+    updateCover(0);
+    updateUnits(0);
+    updateReveals(0);
+    updatePower(0);
+    updateInfoCard(getCurrentStep(0));
+
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>

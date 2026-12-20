@@ -36,6 +36,7 @@ ENDS = {
     "fable-5.2-max": 103,
     "gemini-4-carbon-high": 104,
     "gpt-6.2-astra-max": 102,
+    "nemochonk-nano-max": 110,
     "qwen3.8-flash-next-xhigh-fixed": 114.75,
 }
 END_SIGNALS = {

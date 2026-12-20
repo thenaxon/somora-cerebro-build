@@ -1,0 +1,28 @@
+{
+  "verdict": "RUNS",
+  "started": true,
+  "progressing": true,
+  "diff_vs_start_screen": [
+    18.16,
+    27.73,
+    29.78,
+    39.18,
+    29.49,
+    19.68,
+    22.91
+  ],
+  "diff_between_frames": [
+    18.07,
+    19.03,
+    23.71,
+    25.51,
+    20.3,
+    19.42
+  ],
+  "uncaught_errors": [],
+  "console_errors": [],
+  "error_events": 0,
+  "seconds_observed": 60,
+  "start_clicked": "button:visible:has-text(\"start\")",
+  "renderer": "headless chromium, swiftshader (software)"
+}
