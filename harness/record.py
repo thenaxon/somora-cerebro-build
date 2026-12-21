@@ -40,6 +40,7 @@ ENDS = {
     "qwen3.8-flash-next-xhigh-fixed": 114.75,
 }
 END_SIGNALS = {
+    "nemochonk-flash-max": ("document.querySelector('#finaleCard').classList.contains('show')", 8),
     "glm-5.3-flash-max-fixed": ("document.querySelector('#phase').textContent === 'COMPLETE'", 7.7),
     "qwen4-35b-xhigh": ("document.querySelector('#replay').style.display === 'inline-block'", 5),
 }
